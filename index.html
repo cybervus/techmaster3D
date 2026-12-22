@@ -3,7 +3,7 @@
 <title>Techmaster 3D: plandan 3D maketə</title>
 <meta name="description" content="Planı yükləyin, divarlar və qapılar tapılsın, otaqlarda 3D gəzin. PNG, JPG, PDF, DXF.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="vendor/font/font.css?v=424b7812">
+<link rel="stylesheet" href="vendor/font/font.css?v=a9f55d04">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a1b1d);--ink:light-dark(#141517,#f1f1ee);--mut:light-dark(#5f6368,#a5a9ad);--line:light-dark(#d5d7d8,#3a3c3f);--soft:light-dark(#eef0f0,#292b2e);--table:light-dark(#c9cfd1,#101112);--acc:#ff5a1f;--accink:#170700;--sh:0 3px 14px #0003}
@@ -37,7 +37,7 @@ header{display:flex;align-items:center;gap:10px;padding:8px 16px;position:relati
   <button class="ic" id="more" data-l="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <div id="menu" hidden><button id="mDraw" data-t="mDraw"></button><button id="mNew" data-t="mNew"></button><button id="mSave" data-t="mSave"></button><button id="mGlb" data-t="mGlb"></button><button id="mPng" data-t="mPng"></button>
     <div class="lang" role="group" data-l="lang"><button data-lang="az" lang="az">Azərbaycanca</button><button data-lang="ru" lang="ru">Русский</button></div></div>
-  <input type="file" id="file" hidden accept="image/*,.pdf,.dxf,.dwg,.json"><input type="file" id="proj" hidden accept=".json,application/json">
+  <input type="file" id="file" hidden accept="image/*,.pdf,.dxf,.dwg,.json"><input type="file" id="ufile" hidden accept="image/*,.pdf,.dxf,.dwg"><input type="file" id="proj" hidden accept=".json,application/json">
 </header>
 
 <style>
@@ -79,7 +79,7 @@ h2{font-size:17px;margin:0 0 10px;font-weight:600}
 #where{position:absolute;left:50%;transform:translateX(-50%);top:12px;background:#141517d9;color:#fff;border-radius:10px;padding:8px 14px;font-weight:600;white-space:nowrap}
 #wb{position:absolute;right:12px;bottom:14px;display:flex;gap:8px}#wb button{box-shadow:var(--sh)}#lock{background:var(--bg)}.panel #wb{right:344px}
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0006;pointer-events:none;opacity:0}.locked #cross{opacity:1}
-#hud{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;display:flex;align-items:end;gap:10px;padding:10px 12px;max-width:calc(100% - 16px)}#hud label{margin:0;font-size:13.5px;width:92px;white-space:nowrap}#hud .big{width:104px}#hud .big input{font-weight:600;font-size:18px;border:2px solid var(--ink)}#hud .sel{width:132px}#hud .arr{display:flex;gap:2px;background:var(--soft);border-radius:8px}.hudon #tip{bottom:182px}.panel.walk #tip{display:none}
+#hud{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;display:flex;align-items:end;gap:10px;padding:10px 12px;max-width:calc(100% - 16px)}#hud label{margin:0;font-size:13.5px;width:92px;white-space:nowrap}#hud .big{width:104px}#hud .big input{font-weight:600;font-size:18px;border:2px solid var(--ink)}#hud .sel{width:132px}#hud .arr{display:flex;gap:2px;background:var(--soft);border-radius:8px}.hudon #tip{bottom:182px}.hudon #toast{bottom:248px}.panel.walk #tip{display:none}
 #fmenu{position:absolute;padding:6px;display:grid;width:242px;z-index:12}#fmenu button{background:none;justify-content:flex-start;text-align:left}#fmenu button:hover{background:var(--soft)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.chips button{min-height:38px;padding:0 12px;font-size:14.5px}#catB{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}#catB button{flex-direction:column;gap:2px;padding:4px 2px 7px;font-size:13px;line-height:1.2;font-weight:400;background:var(--soft);justify-content:flex-start}#catB button[aria-pressed=true]{background:var(--soft);outline:3px solid var(--acc);color:var(--ink)}#catB canvas{width:100%;height:auto;display:block}
 .swl{font-size:15px;margin:12px 0 14px}.sw{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.sw button,.sw input{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;border:1px solid #0003;font-size:13px}.sw input{padding:3px;background:none;cursor:pointer}.sw button[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:1px}
@@ -87,10 +87,10 @@ h2{font-size:17px;margin:0 0 10px;font-weight:600}
 #drop{position:absolute;inset:14px;border:4px dashed var(--acc);border-radius:16px;background:#fffd;display:grid;place-items:center;font-size:24px;font-weight:600;color:#141517;z-index:31;pointer-events:none}
 aside{position:absolute;right:12px;top:12px;width:320px;max-height:calc(100% - 24px);overflow-y:auto;background:var(--bg);border-radius:14px;box-shadow:0 8px 30px #0004;padding:14px 18px 18px;z-index:10}
 aside #close{position:sticky;float:right;top:-8px;margin:-8px -10px 0 0;background:var(--bg)}
-aside section{padding:14px 0;border-top:1px solid var(--line)}aside section:first-of-type,#sSel,#sScale{border:0;padding-top:4px;padding-bottom:0}#sSel h2,#sScale h2{padding-right:40px}
+aside section{padding:14px 0;border-top:1px solid var(--line)}#sU,aside section:first-of-type,#sSel,#sScale{border:0;padding-top:4px;padding-bottom:0}#sSel h2,#sScale h2{padding-right:40px}
 label{display:grid;gap:4px;font-size:15px;margin-bottom:10px}
 .row{display:flex;gap:8px;align-items:end}.row>*{flex:1}.row>label{margin-bottom:0}
-input[type=number],input[type=text],select{height:44px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px}input[type=range]{width:100%;height:32px;accent-color:var(--acc)}input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);margin:0}
+input[type=number],input[type=text],select{height:44px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px}input[type=range]{width:100%;height:32px;accent-color:var(--acc)}input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);margin:0;flex:none}
 .ck{display:flex;gap:10px;align-items:center;min-height:36px;overflow-wrap:anywhere}#layers{max-height:220px;overflow:auto;margin-bottom:10px}#layers .ck{margin:0}
 .wide{width:100%;margin-top:8px}
 @media(max-width:1000px){#bar{left:auto;right:12px;transform:none;max-width:calc(100% - 180px)}#bar #cnt{display:none}}
@@ -98,7 +98,7 @@ input[type=number],input[type=text],select{height:44px;width:100%;border:1px sol
 #bar{left:8px;right:8px;top:8px;max-width:none;width:auto;padding:8px;flex-wrap:wrap}#bar p{flex:1 1 100%;padding:0 4px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}#bar button{flex:1;padding:0 8px}
 .fl{left:8px;top:8px;flex-direction:row;max-width:calc(100% - 16px);overflow-x:auto;padding-bottom:4px}.fl button{flex:none;padding:0 12px;max-width:140px}.plan .fl{top:122px;max-width:calc(100% - 160px)}.walk .fl{top:58px;flex-direction:column;overflow:visible}
 .hist{top:122px;bottom:auto;left:auto;right:8px}.dock{bottom:8px;gap:2px;padding:4px}#tools{width:calc(100% - 16px)}#tools button{flex:1 0 auto;min-width:54px;font-size:12.5px;padding:4px 3px}#tip{bottom:78px;font-size:14px}.orbit .hist{top:8px}.orbit .fl{max-width:calc(100% - 160px)}#wb{right:10px;bottom:26px}.panel #wb{display:none}.panel #hud{display:none}
-#hud{bottom:74px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px 8px;padding:8px 10px;width:calc(100% - 16px)}#hud label,#hud .big,#hud .sel{width:auto;grid-column:span 2;font-size:12.5px}#hud .arr{grid-column:span 4;justify-content:space-between}#hud .big[data-h=r]{grid-column:span 2}#hud>button{grid-column:span 2;padding:0 6px}#hud #hEnd{grid-column:span 6;min-height:38px}#hud input,#hud select{height:40px;padding:0 8px}.hudon #tip{display:none}#toast{bottom:124px}.walk #tip{bottom:172px}
+#hud{bottom:74px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px 8px;padding:8px 10px;width:calc(100% - 16px)}#hud label,#hud .big,#hud .sel{width:auto;grid-column:span 2;font-size:12.5px}#hud .arr{grid-column:span 4;justify-content:space-between}#hud .big[data-h=r]{grid-column:span 2}#hud>button{grid-column:span 2;padding:0 6px}#hud #hEnd{grid-column:span 6;min-height:38px}#hud input,#hud select{height:40px;padding:0 8px}.hudon #tip{display:none}.hudon #toast{bottom:268px}#toast{bottom:124px}.walk #tip{bottom:172px}
 #where{left:8px;transform:none}#stage>#map{inset:8px 8px auto auto}.dock button{padding:0 11px}
 aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:16px 16px 0 0}}
 @media(hover:hover) and (pointer:fine){#joy{display:none}}
@@ -107,7 +107,7 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
   <div id="stage">
     <canvas id="gl" data-l="glL"></canvas><canvas id="cv" data-l="cvL"></canvas>
     <div class="fl" id="floors" data-l="floors" role="group"></div>
-    <div id="bar" class="card" data-in="plan"><p><b id="dim"></b><span id="src"></span> <span id="cnt"></span></p><button id="scGo" data-t="fixScale"></button><button class="go" id="build" data-t="go3d"></button></div>
+    <div id="bar" class="card" data-in="plan"><p><b id="dim"></b><span id="src"></span> <span id="cnt"></span></p><button id="uBtn" hidden></button><button id="scGo" data-t="fixScale"></button><button class="go" id="build" data-t="go3d"></button></div>
     <div id="tools" class="dock" data-in="plan" role="toolbar" data-l="tools"></div>
     <div class="hist" data-in="plan orbit"><button class="ic" id="undo" data-l="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="ic" id="redo" data-l="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button class="ic" id="fit" data-l="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
     <div id="where" data-in="walk"></div><canvas id="map" data-in="walk" data-l="mapL"></canvas>
@@ -131,6 +131,11 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
     <section id="sSel"><h2 id="selT"></h2><div id="selB"></div></section>
     <section id="sScale"><h2 data-t="scale"></h2><label><span data-t="realLen"></span><input type="number" id="scV" step="0.01" min="0.05" inputmode="decimal"></label><button class="go wide" id="scOk" data-t="apply"></button></section>
     <div id="sSet">
+      <section id="sU" hidden><h2 data-t="uSet"></h2><label id="uPgL"><span data-t="uPage"></span><select id="uPg"></select></label>
+        <label class="ck" data-u><input type="checkbox" id="uShow"> <span data-t="uShow"></span></label><label class="ck" data-u><input type="checkbox" id="uMag"> <span data-t="uMag"></span></label>
+        <label data-u><span data-t="uOp"></span><input type="range" id="uOp" min="0.1" max="1" step="0.05"></label>
+        <div class="row" data-u><button id="uMove" data-t="uMove"></button><button id="uTurn" data-t="rot"></button></div><button class="wide" id="uScale" data-u data-t="fixScale"></button>
+        <button class="wide" id="uLoad"></button><button class="wide" id="uDel" data-u data-t="uDel"></button></section>
       <section id="sRec"><h2 data-t="recog"></h2><p id="readT" class="mut" style="margin:0 0 10px"></p>
         <div id="layBox" hidden><label style="margin:0" data-t="layers"></label><div id="layers"></div></div>
         <label><span data-t="style"></span><select id="style"><option value="auto" data-t="sAuto"></option><option value="solid" data-t="sSolid"></option><option value="hollow" data-t="sHollow"></option><option value="hatch" data-t="sHatch"></option><option value="line" data-t="sLine"></option></select></label>
@@ -147,5 +152,5 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
   </aside>
   <div id="toast" role="status" hidden></div><div id="busy" data-t="load3d">3D yüklənir…</div><div id="drop" hidden data-t="dropHere"></div>
 </main>
-<script type="module" src="app.js?v=424b7812"></script>
+<script type="module" src="app.js?v=a9f55d04"></script>
 </body></html>

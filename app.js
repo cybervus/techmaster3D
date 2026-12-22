@@ -1,11 +1,11 @@
-import { toGray, skew, recognize, rooms, parseDXF } from './recognize.js?v=424b7812';
-import { textLines, parse, scaleFrom } from './text.js?v=424b7812';
-import { findObjects } from './objects.js?v=424b7812';
-import { demoPlan, DEMO_ROOMS } from './demo.js?v=424b7812';
+import { toGray, skew, recognize, rooms, parseDXF } from './recognize.js?v=a9f55d04';
+import { textLines, parse, scaleFrom } from './text.js?v=a9f55d04';
+import { findObjects } from './objects.js?v=a9f55d04';
+import { demoPlan, DEMO_ROOMS } from './demo.js?v=a9f55d04';
 import * as THREE from 'three';
-import { Viewer, buildFloor, buildWalls, buildObjs, canTint, FLOORS } from './scene.js?v=424b7812';
-import { ITEM, ITEMS, OPS, GROUPS, itemFrame, itemH, itemZ, wallH, pick, aimOp, fitOp, aimItem, sizes, attached, shift, resize, halfAt, addWall, joint } from './items.js?v=424b7812';
-import { t, setLang, getLang, apply } from './i18n.js?v=424b7812';
+import { Viewer, buildFloor, buildWalls, buildObjs, canTint, FLOORS } from './scene.js?v=a9f55d04';
+import { ITEM, ITEMS, OPS, GROUPS, itemFrame, itemH, itemZ, wallH, pick, aimOp, fitOp, aimItem, sizes, attached, shift, resize, halfAt, addWall, joint } from './items.js?v=a9f55d04';
+import { t, setLang, getLang, apply } from './i18n.js?v=a9f55d04';
 
 const $ = i => document.getElementById(i), num = (v, d = 2) => (+v).toFixed(d).replace('.', ',');
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
@@ -155,7 +155,7 @@ function build() {
   if (!stale || !V) return; stale = false; let y = 0; const list = P.floors.map(f => {
     if (f._R) f._R.sky = new Set(f._R.list.filter(r => f._R.low?.has(r.id) || OUT.test(roomName(metaOf(f, r)))).map(r => r.id));
     const group = buildFloor(f, f._R, matOf(f), y, y ? .25 : 0, P.noObjs ? [] : f.objs || [], tintOf(f)), o = { group, y, h: f.height, R: f._R, names: nameOf(f), off: { x: f.dx, z: f.dz } };
-    if (P.under && !f.blank) { const tx = new THREE.CanvasTexture(f._c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(f.w * f.mpp, f.h * f.mpp), new THREE.MeshBasicMaterial({ map: tx, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.rotation.x = -Math.PI / 2; m.position.set(f.w * f.mpp / 2, y + .006, f.h * f.mpp / 2); group.add(m); }
+    if (P.under && (!f.blank || f.u)) { const u = f.u || { w: f.w, h: f.h, k: 1, x: 0, y: 0 }; const tx = new THREE.CanvasTexture(f._c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(u.w * u.k * f.mpp, u.h * u.k * f.mpp), new THREE.MeshBasicMaterial({ map: tx, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.rotation.x = -Math.PI / 2; m.position.set((u.x + u.w * u.k / 2) * f.mpp, y + .006, (u.y + u.h * u.k / 2) * f.mpp); group.add(m); }
     y += f.height + .25; return o;
   });
   V.unit = t('m') + '²'; V.setWorld(list, P.cur); mark();
@@ -169,7 +169,7 @@ function changed(t = true) { if (t) touch(F()); if (in3d()) { stale = true; buil
 
 // ---- редактор плана ----
 const ICON = { select: 'M5 3l6 16 2-7 7-2z', wall: 'M3 9h18M3 15h18M9 9v6M16 9v6', rect: 'M4 5h16v14H4zM8 9h8v6H8z', door: 'M5 21V4M5 4a16 16 0 0 1 15 17M3 21h18', window: 'M3 8h18v8H3zM3 12h18', open: 'M3 8v8M21 8v8M3 12h3M18 12h3', item: 'M4 11V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4M4 11a2 2 0 0 1 2 2v2h12v-2a2 2 0 0 1 4 0v6H2v-6a2 2 0 0 1 2-2M5 19v2M19 19v2', erase: 'M4 15L14 5l6 6-9 9H8zM9 10l6 6', region: 'M7 3v14h14M3 7h14v14', scale: 'M3 17L17 3l4 4L7 21zM8 12l2 2M12 8l2 2' };
-const TOOLS = ['select', 'wall', 'rect', 'door', 'window', 'open', 'item', 'erase'], TIP = { select: 'tSelect', wall: 'tWall', rect: 'tRect', door: 'tDoor', window: 'tWindow', open: 'tOpen', item: 'tItem', erase: 'tErase', region: 'tRegion', scale: 'tScale' };
+const TOOLS = ['select', 'wall', 'rect', 'door', 'window', 'open', 'item', 'erase'], TIP = { select: 'tSelect', wall: 'tWall', rect: 'tRect', door: 'tDoor', window: 'tWindow', open: 'tOpen', item: 'tItem', erase: 'tErase', region: 'tRegion', scale: 'tScale', umove: 'tUmove' };
 for (const k of TOOLS) { const b = el('button', { onclick: () => setTool(k) }), s = el('span'); s.dataset.t = k; b.dataset.tool = k; b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>`; b.append(s); $('tools').append(b); }
 function setTool(k) { tool = k; chain = null; if (k !== 'wall' && k !== 'rect') drag = null; if (k !== 'scale') scaleLine = null; if (k !== 'select') { sel = null; open = false; } document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === k)); $('scGo').setAttribute('aria-pressed', k === 'scale'); hud(); tip(); draw(); panel(); }
 const len = q => Math.hypot(q.x2 - q.x1, q.y2 - q.y1), dirOf = q => { const l = len(q) || 1; return [(q.x2 - q.x1) / l, (q.y2 - q.y1) / l]; };
@@ -198,6 +198,7 @@ cv.addEventListener('pointerdown', e => {
   if (tool === 'wall') { const nw = !chain; if (nw) { const p = startPt(x, y); chain = { a: p, b: null, pts: [p] }; } else chain.b = nextPt(x, y, e.shiftKey); drag = { k: 'wall', nw, px: e.clientX, py: e.clientY }; }
   else if (tool === 'rect') { const p = startPt(x, y); drag = { k: 'rect', a: p, b: null, px: e.clientX, py: e.clientY }; }
   else if (tool === 'scale') { drag = { k: 'scale', a: [x, y] }; scaleLine = [x, y, x, y]; }
+  else if (tool === 'umove') { if (F().u) drag = { k: 'umove', x, y, ux: F().u.x, uy: F().u.y }; }
   else if (tool === 'region') drag = { k: 'region', a: [x, y], b: [x, y] };
   else if (tool === 'item') { snap(); const k = lastItem, { w, d } = ITEM[k], o = { id: uid++, type: k, x, y, w: w / f.mpp, d: d / f.mpp, rot: 0 }; f.objs.push(o); sel = { b: o.id }; setTool('select'); sel = { b: o.id }; changed(false); stale = true; }
   else if (tool === 'erase') { drag = { k: 'erase', n: 0 }; erase(x, y); }
@@ -220,6 +221,7 @@ cv.addEventListener('pointermove', e => {
   else if (D.k === 'wall') { if (Math.hypot(e.clientX - D.px, e.clientY - D.py) > 6) D.far = 1; if (!D.nw || D.far) chain.b = nextPt(x, y, e.shiftKey); hudLive(); }
   else if (D.k === 'rect') { if (Math.hypot(e.clientX - D.px, e.clientY - D.py) > 8) D.b = rectPt(D.a, x, y, e.shiftKey); hudLive(); }
   else if (D.k === 'scale') { let ex = x, ey = y; if (Math.abs(y - D.a[1]) < Math.abs(x - D.a[0]) * .06) ey = D.a[1]; else if (Math.abs(x - D.a[0]) < Math.abs(y - D.a[1]) * .06) ex = D.a[0]; scaleLine = [...D.a, ex, ey]; }
+  else if (D.k === 'umove') { F().u.x = D.ux + x - D.x; F().u.y = D.uy + y - D.y; }
   else if (D.k === 'region') D.b = [x, y];
   else if (D.k === 'erase') erase(x, y);
   else if (D.k === 'op') { if (!begin()) return; const L = len(D.q), [s] = local(D.q, x, y); D.o.s = Math.max(D.o.len / 2, Math.min(L - D.o.len / 2, s)); }
@@ -235,6 +237,7 @@ const end = e => {
   if (D.k === 'rect') { const R = D.b ? [D.a, D.b] : rectAt(D.a); if (R) putRect(...R); return; }
   if (D.k === 'scale') { if (Math.hypot(scaleLine[2] - scaleLine[0], scaleLine[3] - scaleLine[1]) < 6) scaleLine = null; panel(); if (scaleLine) { $('scV').value = (Math.hypot(scaleLine[2] - scaleLine[0], scaleLine[3] - scaleLine[1]) * f.mpp).toFixed(2); $('scV').focus(); $('scV').select(); } }
   if (D.k === 'region') { const x = Math.min(D.a[0], D.b[0]), y = Math.min(D.a[1], D.b[1]), w = Math.abs(D.a[0] - D.b[0]), h = Math.abs(D.a[1] - D.b[1]); if (w > 40 && h > 40) { snap(); f.region = { x, y, w, h }; setTool('select'); rerun(); return; } if (f.region) { f.region = null; rerun(); return; } }
+  if (D.k === 'umove') { save(); return draw(); }
   if (D.undo && D.k === 'obj') { stale = true; changed(false); return; }
   if (D.undo) { D.k === 'op' || (D.q.ops = D.q.ops.filter(o => o.s > 0 && o.s < len(D.q))); changed(); return; }
   if (D.n && D.k === 'erase') { changed(); return; } draw();
@@ -244,20 +247,21 @@ function erase(x, y) { const h = hit(x, y), f = F(); if (!h) { const o = hitObj(
 function del() { if (sel?.b) { snap(); F().objs = F().objs.filter(o => o.id !== sel.b); sel = null; stale = true; changed(false); return; } if (!sel?.w) return; snap(); const f = F(), q = f.walls.find(q => q.id === sel.w); if (sel.o) q.ops = q.ops.filter(o => o.id !== sel.o); else f.walls = f.walls.filter(w => w !== q); sel = null; changed(); }
 function zoom(k, mx, my) { const b = cv.getBoundingClientRect(), n = Math.max(.05, Math.min(12, view.k * k)), r = n / view.k; view.x = mx - b.left - (mx - b.left - view.x) * r; view.y = my - b.top - (my - b.top - view.y) * r; view.k = n; draw(); }
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX, e.clientY); }, { passive: false });
-function extent(f) { if (!f.blank) return [0, 0, f.w, f.h]; const u = below(f), W = f.walls.length ? f.walls : u ? u.walls.map(q => u.map(q)) : []; if (!W.length) return [0, 0, f.w, f.h]; const X = W.flatMap(q => [q.x1, q.x2]), Y = W.flatMap(q => [q.y1, q.y2]), m = 1 / f.mpp, x = Math.min(...X) - m, y = Math.min(...Y) - m; return [x, y, Math.max(...X) + m - x, Math.max(...Y) + m - y]; }
+function extent(f) { if (!f.blank) return [0, 0, f.w, f.h]; const w = below(f), W = f.walls.length ? f.walls : w && !f.u ? w.walls.map(w.map) : [], u = uOn(f) && f.u, m = u ? 0 : 1 / f.mpp; if (!W.length && !u) return [0, 0, f.w, f.h]; const X = W.flatMap(q => [q.x1, q.x2]), Y = W.flatMap(q => [q.y1, q.y2]); if (u) { X.push(u.x, u.x + u.w * u.k); Y.push(u.y, u.y + u.h * u.k); } const x = Math.min(...X) - m, y = Math.min(...Y) - m; return [x, y, Math.max(...X) + m - x, Math.max(...Y) + m - y]; }
 function fit() { const f = F(), b = stage.getBoundingClientRect(); if (!f || !b.width) return; const [ex, ey, fw, fh] = extent(f); const small = b.width < 700, l = 12, up = small ? 172 : 88, w = b.width - 24, h = Math.max(120, b.height - up - ($('hud').hidden ? 92 : small ? 250 : 176)); view.k = Math.min(w / fw, h / fh, f.blank ? 1.6 : 99); view.x = l + (w - fw * view.k) / 2 - ex * view.k; view.y = up + (h - fh * view.k) / 2 - ey * view.k; draw(); }
 
 // ---- черчение с нуля ----
 // чистый лист: 1 единица = 1 см
 function blank(from) { const f = { id: Date.now() + uid++, name: '', height: from?.height || 2.8, dx: from?.dx || 0, dz: from?.dz || 0, w: 1400, h: 1000, blank: 1, mpp: .01, userScale: true, by: 'user', style: 'auto', sens: 1, thr: 0, region: null, walls: [], meta: [], objs: [], fileMpp: 0, dims: true }; const [c] = canvasOf(f.w, f.h); hidden(f, '_c', c); hidden(f, '_g', null); touch(f); return f; }
-function copyFloor(a) { const f = { ...JSON.parse(JSON.stringify(a)), id: Date.now() + uid++, name: '' }; for (const k of ['_c', '_g', '_url']) hidden(f, k, a[k]); for (const q of f.walls) { q.id = uid++; for (const o of q.ops) o.id = uid++; } f.objs = []; touch(f); return f; }
+function copyFloor(a) { const f = { ...JSON.parse(JSON.stringify(a)), id: Date.now() + uid++, name: '' }; if (f.u) f.u.on = false; for (const k of ['_c', '_g', '_url']) hidden(f, k, a[k]); for (const q of f.walls) { q.id = uid++; for (const o of q.ops) o.id = uid++; } f.objs = []; touch(f); return f; }
 function addFloor(f) { P.floors.push(f); hist = []; fut = []; P.cur = P.floors.length - 1; sel = null; stale = true; if (mode !== 'plan') setMode('plan'); else fit(); setTool(f.walls.length ? 'select' : 'rect'); fit(); save(); }
 function floorMenu(b) { const m = $('fmenu'); if (!m.hidden) { m.hidden = true; return; } m.replaceChildren(el('button', { textContent: t('fDraw'), onclick: () => addFloor(blank(F())) }), el('button', { textContent: t('fCopy'), onclick: () => addFloor(copyFloor(F())) }), el('button', { textContent: t('fFile'), onclick: () => pickFile(false) })); const r = b.getBoundingClientRect(), s = stage.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left - s.left, s.width - 250)) + 'px'; m.style.top = r.bottom - s.top + 6 + 'px'; m.hidden = false; setTimeout(() => addEventListener('click', () => m.hidden = true, { once: true })); }
 const below = f => { const i = P.floors.indexOf(f); if (i < 1) return null; const u = P.floors[i - 1], k = u.mpp / f.mpp, a = (u.dx - f.dx) / f.mpp, b = (u.dz - f.dz) / f.mpp; return { walls: u.walls, map: q => ({ x1: q.x1 * k + a, y1: q.y1 * k + b, x2: q.x2 * k + a, y2: q.y2 * k + b, t: q.t * k }) }; };
 const dimsOn = f => f.dims ?? false;
-function grid(g, f, k, b) { // клетка 1 м, при увеличении 10 см, каждые 5 м линия темнее
+function grid(g, f, k, b) { const U = uOn(f); // клетка 1 м, при увеличении 10 см, каждые 5 м линия темнее
   const x0 = -view.x / k, y0 = -view.y / k, x1 = x0 + b.width / k, y1 = y0 + b.height / k; g.fillStyle = '#fff'; g.fillRect(x0, y0, x1 - x0, y1 - y0);
-  for (const [st, c, w] of [[.1, '#f1f3f4', 1], [1, '#dfe4e6', 1], [5, '#bcc5c9', 1.2]]) { const s = st / f.mpp; if (s * k < 9) continue; g.strokeStyle = c; g.lineWidth = w / k; g.beginPath(); for (let x = Math.floor(x0 / s) * s; x < x1; x += s) { g.moveTo(x, y0); g.lineTo(x, y1); } for (let y = Math.floor(y0 / s) * s; y < y1; y += s) { g.moveTo(x0, y); g.lineTo(x1, y); } g.stroke(); }
+  for (const [st, c, w] of [[.1, '#f1f3f4', 1], [1, '#dfe4e6', 1], [5, '#bcc5c9', 1.2]]) { const s = st / f.mpp; if (s * k < (U ? 22 : 9) || (U && st < 1)) continue; g.strokeStyle = c; g.lineWidth = w / k; g.beginPath(); for (let x = Math.floor(x0 / s) * s; x < x1; x += s) { g.moveTo(x, y0); g.lineTo(x, y1); } for (let y = Math.floor(y0 / s) * s; y < y1; y += s) { g.moveTo(x0, y); g.lineTo(x1, y); } g.stroke(); }
+  if (U) { const u = f.u; g.globalCompositeOperation = 'multiply'; g.globalAlpha = u.op; g.drawImage(f._c, u.x, u.y, u.w * u.k, u.h * u.k); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   const u = below(f); if (u) { g.strokeStyle = '#9fb0b866'; for (const q of u.walls.map(u.map)) { g.lineWidth = q.t; g.beginPath(); g.moveTo(q.x1, q.y1); g.lineTo(q.x2, q.y2); g.stroke(); } }
 }
 const mtr = v => num(v, 2);
@@ -273,7 +277,8 @@ const guides = f => { const X = [], Y = []; for (const q of f.walls) { const [a,
 const underPts = f => (below(f)?.walls.map(below(f).map) || []).flatMap(q => { const [a, b] = dirOf(q), h = q.t / 2; return [[q.x1 + a * h, q.y1 + b * h], [q.x2 - a * h, q.y2 - b * h]]; });
 let gl2 = [];
 function onWall(x, y) { const f = F(), n = f.walls.length ? snapPt(x, y) : [x, y]; return n[0] !== x || n[1] !== y ? n : null; }
-function align2(x, y, free) { const G = guides(F()), m = 10 / view.k; gl2 = []; let bx = m, by = m, r = [x, y]; if (free !== 'y') for (const p of G.X) if (Math.abs(p[0] - x) < bx) { bx = Math.abs(p[0] - x); r[0] = p[0]; gl2[0] = p; } if (free !== 'x') for (const p of G.Y) if (Math.abs(p[1] - y) < by) { by = Math.abs(p[1] - y); r[1] = p[1]; gl2[1] = p; } return r; }
+function align2(x, y, free) { const G = guides(F()), m = 10 / view.k; gl2 = []; let bx = m, by = m, r = [x, y]; if (free !== 'y') for (const p of G.X) if (Math.abs(p[0] - x) < bx) { bx = Math.abs(p[0] - x); r[0] = p[0]; gl2[0] = p; } if (free !== 'x') for (const p of G.Y) if (Math.abs(p[1] - y) < by) { by = Math.abs(p[1] - y); r[1] = p[1]; gl2[1] = p; }
+  for (const [i, ax, no] of [[0, 'x', 'y'], [1, 'y', 'x']]) if (!gl2[i] && free !== no) { const b = band(F(), x, y, ax); if (b) { r[i] = b.p; gl2[i] = i ? [r[0], b.p] : [b.p, r[1]]; } } return r; }
 function startPt(x, y) { const w = onWall(x, y); if (w) { gl2 = []; return w; } const p = align2(x, y), s = .1 / F().mpp; return [gl2[0] ? p[0] : Math.round(p[0] / s) * s, gl2[1] ? p[1] : Math.round(p[1] / s) * s]; }
 function nextPt(x, y, free) { // угол кратен 45°, длина кратна 5 см, прилипание к стенам и к линиям других углов
   const f = F(), a = chain.a, m = 12 / view.k; gl2 = []; if (Math.hypot(x - chain.pts[0][0], y - chain.pts[0][1]) < m * 1.3 && chain.pts.length > 2) return chain.pts[0].slice();
@@ -285,7 +290,7 @@ function nextPt(x, y, free) { // угол кратен 45°, длина крат
 const shown = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), c = (b[0] - a[0]) / (L || 1), d = (b[1] - a[1]) / (L || 1); return Math.max(0, L - pad(a, b, c, d)); };
 function commit(b) {
   const f = F(), a = chain.a, L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L * f.mpp < .1) { if (chain.pts.length > 1) stopChain(); else { chain.b = null; draw(); } return; }
-  snap(); const h = val($('hH')), hits = halfAt(f.walls, b[0], b[1], (b[0] - a[0]) / L, (b[1] - a[1]) / L, 0) > 0, N = addWall(f.walls, a, b, T0(), q => ({ id: uid++, ...q })); f.walls.push(...N); const st = chain.pts[0], close = chain.pts.length > 2 && Math.hypot(b[0] - st[0], b[1] - st[1]) < 2;
+  snap(); const h = val($('hH')), hits = halfAt(f.walls, b[0], b[1], (b[0] - a[0]) / L, (b[1] - a[1]) / L, 0) > 0, tw = traced(a, b, T0()), N = addWall(f.walls, a, b, tw, q => ({ id: uid++, ...q })); f.walls.push(...N); const st = chain.pts[0], close = chain.pts.length > 2 && Math.hypot(b[0] - st[0], b[1] - st[1]) < 2;
   if (h >= 2 && h <= 12) f.height = h; const ids = [...(chain.ids || []), ...N.map(q => q.id)]; if (close || hits) { const c = { pts: [...chain.pts, b], ids }; chain = null; if (!close) trim(c); } else { chain.ids = ids; chain.pts.push(b); chain.a = b; chain.b = null; } $('hL').value = ''; changed(); hudLive(); tip();
 }
 // у свободного конца стены нет соседки, поэтому убираем запас на её толщину
@@ -300,7 +305,7 @@ function seen() { const p = chain?.a; if (!p) return; const b = stage.getBoundin
 // комната прямоугольником: углы - оси стен, размеры - по выбранному способу
 function rectPt(a, x, y, free) { const f = F(), p = onWall(x, y) || align2(x, y), st = .05 / f.mpp, r = [...p]; for (const i of [0, 1]) if (!free && r[i] === [x, y][i]) { const d = r[i] - a[i], sg = Math.sign(d) || 1, h = pad(a, null, i ? 0 : 1, i ? 1 : 0); r[i] = a[i] + sg * Math.max(st, Math.round((Math.abs(d) - h) / st) * st + h); } return r; }
 function rectAt(a) { const f = F(), w = val($('hW')), d = val($('hD')); if (!(w > .2 && d > .2)) { toast(t('eSize')); return null; } const X = pad(a, null, 1, 0), Y = pad(a, null, 0, 1); return [a, [a[0] + w / f.mpp + X, a[1] + d / f.mpp + Y]]; }
-function putRect(a, b) { const f = F(), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]); if ((x1 - x0) * f.mpp < .3 || (y1 - y0) * f.mpp < .3) return draw(); snap(); const h = val($('hH')); if (h >= 2 && h <= 12) f.height = h; const t = T0(), W = f.walls.slice(), N = []; for (const [p, q] of [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]]) N.push(...addWall(W, p, q, t, o => ({ id: uid++, ...o }))); f.walls.push(...N); gl2 = []; changed(); hudLive(); }
+function putRect(a, b) { const f = F(), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]); if ((x1 - x0) * f.mpp < .3 || (y1 - y0) * f.mpp < .3) return draw(); snap(); const h = val($('hH')); if (h >= 2 && h <= 12) f.height = h; const t = T0(), W = f.walls.slice(), N = []; for (const [p, q] of [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]]) N.push(...addWall(W, p, q, traced(p, q, t), o => ({ id: uid++, ...o }))); f.walls.push(...N); gl2 = []; changed(); hudLive(); }
 function drafts(g, f, k, text) {
   const t0 = T0(), band = (a, b) => { g.globalAlpha = .45; g.strokeStyle = '#ff5a1f'; g.lineWidth = Math.max(t0, 2 / k); g.lineCap = 'square'; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.lineCap = 'butt'; g.globalAlpha = 1; };
   const dot = p => { g.beginPath(); g.arc(p[0], p[1], 6 / k, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3 / k; g.strokeStyle = '#ff5a1f'; g.stroke(); }, lab = (a, b) => { const an = Math.atan2(b[1] - a[1], b[0] - a[0]), o = t0 / 2 + 15 / k; tag(g, k * .85, mtr(shown(a, b) * f.mpp) + ' ' + t('m'), (a[0] + b[0]) / 2 + Math.sin(an) * o, (a[1] + b[1]) / 2 - Math.cos(an) * o, an, '#fff', '#c23a08'); };
@@ -316,6 +321,53 @@ $('hL').onkeydown = e => { const D = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], A
 $('hEnd').onclick = stopChain; $('hM').onchange = () => { hudLive(); draw(); }; $('hH').onchange = () => { const v = val($('hH')); if (v >= 2 && v <= 12) { snap(); F().height = v; rebuild(); changed(false); } };
 $('hPut').onclick = () => { const f = F(), e = extent(f); let a = [e[0] + (f.walls.length ? e[2] + 1 : f.w * .25), e[1] + (f.walls.length ? 1 / f.mpp : f.h * .22)]; const U = f.walls.length ? [] : underPts(f), R = rectAt(U.length ? U.reduce((p, q) => q[0] + q[1] < p[0] + p[1] ? q : p) : startPt(...a)); if (R) { putRect(...R); fit(); } };
 function keysDraw(e) { if (tool !== 'wall') return false; if (/^[0-9.,]$/.test(e.key)) { $('hL').value = ''; $('hL').focus(); return true; } if (e.code === 'Escape' || e.code === 'Enter') { if (chain) { stopChain(); return true; } } return false; }
+
+// ---- чертёж-подложка для обводки: f.u = {w, h, k (единиц плана в точке), x, y, op, on, mag, by} ----
+const uOn = f => f.blank && f.u && f.u.on !== false;
+async function loadUnder(file) {
+  await busy(t('uRead'), async () => {
+    const pages = await readFile(file); if (!F()?.blank) return; hidden(F(), '_pages', pages.length > 1 ? pages : null); setUnder(F(), pages[0]);
+  });
+}
+function setUnder(f, page) {
+  const g = makeFloor(page.c, page), c = g._c, box = f.walls.length ? extent(f) : null, k = g.mpp / f.mpp; f.u = { w: g.w, h: g.h, k, x: box ? box[0] + (box[2] - g.w * k) / 2 : 0, y: box ? box[1] + (box[3] - g.h * k) / 2 : 0, op: .55, on: true, mag: true, by: g.fileMpp ? 'file' : 'guess' };
+  hidden(f, '_c', c); hidden(f, '_g', g._g); hidden(f, '_url', null); sel = null; open = false; P.name = P.name || t('drawn'); const quick = g._tx || g.fileMpp; setTool(quick ? 'wall' : 'scale'); fit(); changed(false); if (g.fileMpp) toast(t('uFile')); else if (g._r) readScale(f, g, f.u); else toast(t('uAsk'));
+}
+async function readScale(f, g, u) { // масштаб по размерам, подписанным на чертеже
+  const alive = () => f.u === u && u.by === 'guess' && P.floors.includes(f); hidden(f, '_busy', true); panel(); const n0 = f.walls.length; let sc = null;
+  try { const r = g._r, T = await readTexts(g, r, alive) || [], R = rooms(r.walls, r.mpp); sc = R && scaleFrom(T, R, r.mpp, r.all || r.fine, g.w, g.h, r.walls.flatMap(q => q.ops).filter(o => o.arc).length > 2); } catch (e) { console.warn(e); }
+  hidden(f, '_busy', false); if (!alive()) return panel(); const free = f.walls.length === n0 && !chain && !drag && !scaleLine;
+  if (sc && free) { u.k = sc.mpp / f.mpp; u.by = 'text'; if (f === F() && mode === 'plan') { if (tool === 'scale') setTool('wall'); fit(); } toast(t('uText')); save(); } else if (free) { if (f === F() && mode === 'plan') setTool('scale'); toast(t('uAsk')); } panel(); draw();
+}
+function scaleUnder(f, v) { const u = f.u, [x, y, X, Y] = scaleLine, q = v / (Math.hypot(X - x, Y - y) * f.mpp); u.x = x + (u.x - x) * q; u.y = y + (u.y - y) * q; u.k *= q; u.by = 'user'; }
+function dropUnder(f) { delete f.u; const [c] = canvasOf(f.w, f.h); hidden(f, '_c', c); hidden(f, '_g', null); hidden(f, '_url', null); hidden(f, '_pages', null); }
+function turnUnder(f) { const u = f.u, c = rotated(f._c, 90), cx = u.x + u.w * u.k / 2, cy = u.y + u.h * u.k / 2; hidden(f, '_c', c); hidden(f, '_g', grayOf(c)); hidden(f, '_url', null); u.w = c.width; u.h = c.height; u.x = cx - u.w * u.k / 2; u.y = cy - u.h * u.k / 2; }
+// стена на чертеже возле точки: закрашенная полоса или две параллельные линии. ax 'x' ищет вертикальную стену
+function band(f, x, y, ax, all) {
+  if (!uOn(f) || !f.u.mag || !f._g) return null; const u = f.u, G = f._g, m = 1 / (u.k * f.mpp), px = (x - u.x) / u.k, py = (y - u.y) / u.k, [c, o] = ax === 'x' ? [px, py] : [py, px], [A, B] = ax === 'x' ? [u.w, u.h] : [u.h, u.w];
+  const R = Math.max(6, Math.round(.62 * m)), h = Math.max(6, Math.round(.3 * m)), at = (i, j) => i < 0 || j < 0 || i >= A || j >= B ? 255 : ax === 'x' ? G[j * A + i] : G[i * B + j], C = Math.round(c), O = Math.round(o), D = [];
+  for (let i = C - R; i <= C + R; i++) { const s = (a, b) => { let n = 0; for (let j = a; j < b; j++) if (at(i, j) < (all ? 212 : 175)) n++; return n / (b - a); }; D.push(Math.max(s(O - h, O), s(O, O + h), s(O - (h >> 1), O + (h >> 1))) > .86); }
+  const L = []; for (let i = 0; i < D.length; i++) if (D[i]) { let e = i; while (e + 1 < D.length && D[e + 1]) e++; L.push([C - R + i, C - R + e + 1]); i = e; }
+  if (all) { const r = []; L.forEach((l, i) => { for (let j = i; j < L.length; j++) { const w = (L[j][1] - l[0]) / m; if (w > .6) break; if (w > .055) r.push({ p: (l[0] + L[j][1]) / 2 * u.k + (ax === 'x' ? u.x : u.y), w }); } }); return r; }
+  let best = null; const put = (a, b) => { const w = (b - a) / m; if (w < .055 || w > .6) return; const mid = (a + b) / 2, d = c >= a - 1 && c <= b + 1 ? 0 : Math.min(Math.abs(c - a), Math.abs(c - b)); if (d > .22 * m) return; const s = d * 10 + w * m; if (!best || s < best.s) best = { s, p: mid * u.k + (ax === 'x' ? u.x : u.y), w: w }; };
+  L.forEach((l, i) => { put(...l); if (L[i + 1]) put(l[0], L[i + 1][1]); }); return best;
+}
+function traced(a, b, def) { // толщина стены с чертежа под проведённой линией
+  const f = F(), v = Math.abs(a[0] - b[0]) < 1e-3, h = Math.abs(a[1] - b[1]) < 1e-3; if (!(v || h)) return def; const V = []; // ширина, которая видна в большинстве точек: окна внутри стены не мешают
+  for (let i = 1; i < 16; i++) { const x = a[0] + (b[0] - a[0]) * i / 16, y = a[1] + (b[1] - a[1]) * i / 16, seen = new Set(); for (const q of band(f, x, y, v ? 'x' : 'y', true) || []) { if (Math.abs(q.p - (v ? x : y)) * f.mpp > .07) continue; let g = V.find(g => Math.abs(g.w - q.w) < .025); if (!g) V.push(g = { w: q.w, n: 0, L: [] }); if (seen.has(g)) continue; seen.add(g); g.n++; g.L.push(q.w); } }
+  const g = V.sort((p, q) => q.n - p.n || q.w - p.w)[0]; if (!g || g.n < 5) return def; g.L.sort((p, q) => p - q); return Math.max(.05, Math.round(g.L[g.L.length >> 1] * 100) / 100) / f.mpp;
+}
+function underUI(f) {
+  const has = !!f.u; $('uBtn').hidden = !f.blank; $('uBtn').textContent = t(has ? 'uSet' : 'uLoad'); $('sU').hidden = !f.blank || mode !== 'plan'; for (const e of $('sU').querySelectorAll('[data-u]')) e.hidden = !has; $('uLoad').textContent = t(has ? 'uOther' : 'uLoad'); if (!has) return;
+  $('uShow').checked = f.u.on !== false; $('uMag').checked = !!f.u.mag; $('uOp').value = f.u.op; const pg = f._pages; $('uPgL').hidden = !pg; if (pg) { $('uPg').replaceChildren(...pg.map((_, i) => el('option', { value: i, textContent: i + 1 }))); $('uPg').value = pg.cur || 0; }
+}
+const uSet = fn => { fn(F().u); draw(); panel(); save(); };
+$('uBtn').onclick = () => { if (!F().u) return $('ufile').click(); const o = open && !$('side').hidden; setTool('select'); sel = null; scaleLine = null; open = !o; panel(); }; $('uLoad').onclick = () => $('ufile').click();
+$('ufile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadUnder(f); };
+$('uShow').onchange = e => uSet(u => u.on = e.target.checked); $('uMag').onchange = e => uSet(u => u.mag = e.target.checked); $('uOp').oninput = e => { F().u.op = +e.target.value; draw(); save(); };
+$('uPg').onchange = e => { const f = F(), i = +e.target.value; f._pages.cur = i; busy(t('uRead'), async () => setUnder(f, f._pages[i])); };
+$('uMove').onclick = () => setTool('umove'); $('uTurn').onclick = () => { turnUnder(F()); fit(); changed(false); }; $('uScale').onclick = () => setTool('scale');
+$('uDel').onclick = () => { dropUnder(F()); open = false; fit(); changed(false); };
 
 // ---- редактор в 3D ----
 const roomMeta = (f, id) => { const r = f._R.list.find(r => r.id === id); let m = metaOf(f, r); if (!m) f.meta.push(m = { x: r.x / f.mpp, y: r.y / f.mpp }); return m; }, wallCol = (f, id) => { const r = f._R?.list.find(r => r.id === id); return r && metaOf(f, r)?.wall; };
@@ -376,7 +428,7 @@ function paint() {
   g.shadowColor = '#0004'; g.shadowBlur = 16; g.fillStyle = '#fff'; g.fillRect(0, 0, f.w, f.h); g.shadowBlur = 0; if (f.blank) grid(g, f, k, b); else { g.globalAlpha = .5; g.drawImage(f._c, 0, 0); g.globalAlpha = 1; }
   const R = f._R; if (sel?.r && R) { g.fillStyle = '#ff5a1f33'; const cs = R.cs / f.mpp; for (let j = 0; j < R.h; j++) for (let i = 0; i < R.w; i++) if (R.g[j * R.w + i] === sel.r) { let e = i; while (R.g[j * R.w + e] === sel.r) e++; g.fillRect(R.ox / f.mpp + i * cs, R.oy / f.mpp + j * cs, (e - i) * cs, cs * 1.02); i = e; } }
   for (const q of f.walls) {
-    const L = len(q), on = sel?.w === q.id; g.save(); g.translate(q.x1, q.y1); g.rotate(Math.atan2(q.y2 - q.y1, q.x2 - q.x1)); g.fillStyle = on && !sel.o ? '#ff5a1f' : q.low ? '#5b5e62c0' : '#17181ae0'; let s = 0; const T = Math.max(q.t, 2 / k);
+    const L = len(q), on = sel?.w === q.id; g.save(); g.translate(q.x1, q.y1); g.rotate(Math.atan2(q.y2 - q.y1, q.x2 - q.x1)); g.fillStyle = on && !sel.o ? '#ff5a1f' : q.low ? '#5b5e62c0' : uOn(f) ? '#17181a9c' : '#17181ae0'; let s = 0; const T = Math.max(q.t, 2 / k);
     for (const o of [...q.ops].sort((a, b) => a.s - b.s)) { const a = o.s - o.len / 2; if (a > s) g.fillRect(s, -T / 2, a - s, T); s = Math.max(s, a + o.len); } if (L > s) g.fillRect(s, -T / 2, L - s, T);
     for (const o of q.ops) {
       const a = o.s - o.len / 2, c = on && sel.o === o.id ? '#ff5a1f' : COL[o.type]; g.fillStyle = c + '44'; g.fillRect(a, -T / 2, o.len, T); g.strokeStyle = c; g.lineWidth = 2.2 / k; g.strokeRect(a, -T / 2, o.len, T);
@@ -433,9 +485,9 @@ function panel() {
     }
   }
   const sc = mode === 'plan' && !!scaleLine && !drag, se = mode !== 'home' && !!sel && !sc, ct = D3 && cat && !se, st = open && !sc && !se && !ct && mode !== 'home', on = sc || se || st || ct;
-  $('sScale').hidden = !sc; $('sSel').hidden = !se; $('sSet').hidden = !st; $('sCat').hidden = !ct; if (ct) catalog(); $('add').setAttribute('aria-pressed', ct); $('sRec').hidden = mode !== 'plan' || f.blank; $('scGo').hidden = !!f.blank; $('underL').hidden = !!f.blank; $('dimL').hidden = mode !== 'plan'; $('dimC').checked = dimsOn(f); $('build').textContent = t(f.blank ? 'to3d' : 'go3d'); $('side').hidden = !on; document.body.classList.toggle('panel', on); $('gear').setAttribute('aria-expanded', st);
+  $('sScale').hidden = !sc; $('sSel').hidden = !se; $('sSet').hidden = !st; $('sCat').hidden = !ct; if (ct) catalog(); $('add').setAttribute('aria-pressed', ct); $('sRec').hidden = mode !== 'plan' || f.blank; $('scGo').hidden = !!f.blank && !f.u; $('underL').hidden = !!f.blank && !f.u; underUI(f); $('dimL').hidden = mode !== 'plan'; $('dimC').checked = dimsOn(f); $('build').textContent = t(f.blank ? 'to3d' : 'go3d'); $('side').hidden = !on; document.body.classList.toggle('panel', on); $('gear').setAttribute('aria-expanded', st);
   const R = f._R, ops = f.walls.flatMap(q => q.ops), cnt = k => ops.filter(o => o.type === k).length;
-  $('dim').textContent = R ? `${num(R.x1 - R.x0, 1)} × ${num(R.y1 - R.y0, 1)} ${t('m')}` : t(f.blank ? 'emptyS' : 'noWalls'); $('src').textContent = R ? f._busy ? t('sReading') : t(f.blank ? 'sDrawn' : f.userScale ? 'sUser' : f.by === 'text' ? 'sText' : f.fileMpp ? 'sFile' : 'sGuess') : ''; $('cnt').textContent = R ? '· ' + t('counts', f.walls.length, cnt('door'), cnt('window'), R.list.length) : ''; $('readT').textContent = f._busy ? t('sReading') : f.read ? t('readN', f.read.dims, f.read.names, (f.objs || []).length) : ''; $('objs').checked = !P.noObjs; $('build').disabled = !R;
+  $('dim').textContent = R ? `${num(R.x1 - R.x0, 1)} × ${num(R.y1 - R.y0, 1)} ${t('m')}` : t(f.blank ? f.u ? 'uTrace' : 'emptyS' : 'noWalls'); $('src').textContent = R || f.u ? f._busy ? t('sReading') : t(f.blank ? f.u && !f.walls.length ? { file: 'sFile', text: 'sText', user: 'sUser', guess: 'sGuess' }[f.u.by] : 'sDrawn' : f.userScale ? 'sUser' : f.by === 'text' ? 'sText' : f.fileMpp ? 'sFile' : 'sGuess') : ''; $('cnt').textContent = R ? '· ' + t('counts', f.walls.length, cnt('door'), cnt('window'), R.list.length) : ''; $('readT').textContent = f._busy ? t('sReading') : f.read ? t('readN', f.read.dims, f.read.names, (f.objs || []).length) : ''; $('objs').checked = !P.noObjs; $('build').disabled = !R;
   $('style').value = f.style; $('sens').value = f.sens; $('thr').value = f.thr || f.autoThr || 128; $('fName').value = floorName(f); $('fH').value = f.height; $('fX').value = f.dx; $('fZ').value = f.dz; $('lx').hidden = P.cur === 0; $('fDel').hidden = P.floors.length < 2; $('under').checked = !!P.under; $('eye').value = P.eye; $('undo').disabled = !hist.length; $('redo').disabled = !fut.length;
   const X = f._dxf; $('layBox').hidden = !X; if (X && $('layers').dataset.f !== String(f.id)) { $('layers').dataset.f = f.id; $('layers').replaceChildren(...X.D.layers.map(l => { const c = el('input', { type: 'checkbox', checked: X.on.has(l) }); c.onchange = () => { c.checked ? X.on.add(l) : X.on.delete(l); f._relayer = 1; }; return el('label', { className: 'ck' }, c, l); })); }
   const many = P.floors.length > 1; $('floors').hidden = mode === 'home' || P.demo || (mode === 'walk' && !many);
@@ -450,7 +502,7 @@ $('again').onclick = () => { snap(); rerun(); }; $('reg').onclick = () => setToo
 $('style').onchange = e => { snap(); F().style = e.target.value; rerun(); }; $('sens').onchange = e => { snap(); F().sens = +e.target.value; rerun(); }; $('thr').onchange = e => { snap(); F().thr = +e.target.value; rerun(); };
 $('rot').onclick = () => busy(t('rotating'), async () => { const f = F(), c = rotated(f._c, 90), H = f.h; hidden(f, '_c', c); hidden(f, '_g', grayOf(c)); hidden(f, '_url', null); f.w = c.width; f.h = c.height; f.walls.forEach(q => [q.x1, q.y1, q.x2, q.y2] = [H - q.y1, q.x1, H - q.y2, q.x2]); f.meta.forEach(m => [m.x, m.y] = [H - m.y, m.x]); (f.objs || []).forEach(o => { [o.x, o.y] = [H - o.y, o.x]; o.rot = (o.rot + 1) % 4; }); hidden(f, '_r', null); hidden(f, '_tx', null); hidden(f, '_lay', null); if (f.region) f.region = { x: H - f.region.y - f.region.h, y: f.region.x, w: f.region.h, h: f.region.w }; hist = []; fut = []; sel = null; scaleLine = null; touch(f); align(f); fit(); changed(false); });
 $('scGo').onclick = () => setTool(tool === 'scale' ? 'select' : 'scale'); $('scV').onkeydown = e => { if (e.key === 'Enter') $('scOk').click(); };
-$('scOk').onclick = () => { const v = parseFloat($('scV').value), f = F(); if (!(v > 0) || !scaleLine) return; snap(); f.mpp = v / Math.hypot(scaleLine[2] - scaleLine[0], scaleLine[3] - scaleLine[1]); f.userScale = true; scaleLine = null; touch(f); align(f); setTool('select'); changed(false); toast(t('scaled')); };
+$('scOk').onclick = () => { const v = parseFloat($('scV').value), f = F(); if (!(v > 0) || !scaleLine) return; if (f.u) { scaleUnder(f, v); scaleLine = null; setTool(f.walls.length ? 'select' : 'wall'); fit(); changed(false); return toast(t('scaled')); } snap(); f.mpp = v / Math.hypot(scaleLine[2] - scaleLine[0], scaleLine[3] - scaleLine[1]); f.userScale = true; scaleLine = null; touch(f); align(f); setTool('select'); changed(false); toast(t('scaled')); };
 $('fName').onchange = e => { const f = F(), v = e.target.value.trim(); f.name = v === `${t('floor')} ${P.cur + 1}` ? '' : v; changed(false); }; for (const [i, k, a] of [['fH', 'height', 2], ['fX', 'dx', -1e3], ['fZ', 'dz', -1e3]]) $(i).onchange = e => { const v = parseFloat(e.target.value); if (v >= a) { F()[k] = v; rebuild(); save(); } };
 $('fDel').onclick = e => { const b = e.target, off = () => { delete b.dataset.a; b.textContent = t('fDel'); }; if (b.dataset.a) { off(); P.floors.splice(P.cur, 1); P.cur = 0; hist = []; fut = []; sel = null; rebuild(); if (mode === 'plan') fit(); changed(false); } else { b.dataset.a = 1; b.textContent = t('fDel2'); setTimeout(off, 3500); } };
 $('objs').onchange = e => { P.noObjs = !e.target.checked; rebuild(); draw(); save(); }; $('under').onchange = e => { P.under = e.target.checked; rebuild(); save(); }; $('eye').onchange = e => { const v = parseFloat(e.target.value); if (v >= .3) { P.eye = v; if (V) { V.eye = v; V.dirty = 1; } save(); } };
@@ -510,14 +562,15 @@ document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setLan
 // ---- файлы ----
 let asNew = true; const pickFile = n => { asNew = n; $('file').value = ''; $('file').click(); };
 $('load').onclick = $('mNew').onclick = () => pickFile(true); $('file').onchange = e => { const f = e.target.files[0]; if (f) addFiles(f, asNew); };
-let dn = 0; addEventListener('dragenter', e => { e.preventDefault(); dn++; $('drop').hidden = false; }); addEventListener('dragleave', () => { if (--dn <= 0) { dn = 0; $('drop').hidden = true; } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); dn = 0; $('drop').hidden = true; const f = e.dataTransfer.files[0]; if (f) addFiles(f, true); });
-addEventListener('paste', e => { const f = [...e.clipboardData?.files || []][0]; if (f) addFiles(f, true); });
+let dn = 0; addEventListener('dragenter', e => { e.preventDefault(); dn++; $('drop').hidden = false; }); addEventListener('dragleave', () => { if (--dn <= 0) { dn = 0; $('drop').hidden = true; } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); dn = 0; $('drop').hidden = true; const f = e.dataTransfer.files[0]; if (f) dropFile(f); });
+const dropFile = f => mode === 'plan' && F()?.blank && !/\.json$/i.test(f.name) ? loadUnder(f) : addFiles(f, true);
+addEventListener('paste', e => { const f = [...e.clipboardData?.files || []][0]; if (f) dropFile(f); });
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function fresh() { return { v: 1, pid: newId(), name: '', floors: [], cur: 0, eye: P.eye || 1.65, demo: false }; }
 const pack = () => ({ ...P, at: Date.now(), floors: P.floors.map(f => { if (!f._url) hidden(f, '_url', f._c.toDataURL('image/jpeg', .88)); return { ...f, img: f._url }; }) });
 async function unpack(o) {
   if (!Array.isArray(o?.floors) || !o.floors.length) fail(t('eProj')); const fl = [];
-  for (const q of o.floors) { const { img, ...f } = q; if (!/^data:image\//.test(img) || !Array.isArray(f.walls)) fail(t('eBroken')); const i = await loadImg(img), [c, g] = canvasOf(f.w, f.h); g.drawImage(i, 0, 0, c.width, c.height); hidden(f, '_c', c); hidden(f, '_g', grayOf(c)); hidden(f, '_url', img); if (/^Этаж \d+$/.test(f.name)) f.name = ''; f.objs ||= []; for (const o of f.objs) uid = Math.max(uid, o.id + 1); for (const w of f.walls) { uid = Math.max(uid, w.id + 1, ...w.ops.map(p => p.id + 1)); } touch(f); fl.push(f); }
+  for (const q of o.floors) { const { img, ...f } = q; if (!/^data:image\//.test(img) || !Array.isArray(f.walls)) fail(t('eBroken')); const i = await loadImg(img), [c, g] = canvasOf(f.u?.w || f.w, f.u?.h || f.h); g.drawImage(i, 0, 0, c.width, c.height); hidden(f, '_c', c); hidden(f, '_g', grayOf(c)); hidden(f, '_url', img); if (/^Этаж \d+$/.test(f.name)) f.name = ''; f.objs ||= []; for (const o of f.objs) uid = Math.max(uid, o.id + 1); for (const w of f.walls) { uid = Math.max(uid, w.id + 1, ...w.ops.map(p => p.id + 1)); } touch(f); fl.push(f); }
   P = { ...o, pid: o.pid || newId(), demo: false, floors: fl, cur: Math.min(o.cur || 0, fl.length - 1) }; hist = []; fut = []; sel = null; stale = true;
 }
 const openProject = file => busy(t('opening'), async () => { let o; try { o = JSON.parse(await file.text()); } catch { fail(t('eProj')); } await flush(); await unpack({ ...o, pid: o.demo ? null : o.pid, name: o.name || file.name.replace(/\.[^.]+$/, '') }); setTool('select'); setMode('orbit'); save(); });
