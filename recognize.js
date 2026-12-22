@@ -453,7 +453,7 @@ export function recognize(gray, w, h, o = {}) {
   // парапеты террас: длинные закрашенные полосы снаружи, доведённые до колонны или стены
   if (lay && lay.color) {
     const lo = R.lo || T, C = open(lay.color.map((v, i) => v && !M[i] ? 1 : 0), w, h, Math.round(lo), Math.round(lo)), low = [], reach = o.mpp ? 2.2 / o.mpp : lo * 15;
-    for (const v of [0, 1]) for (const s of segments(C, w, h, Math.max(T, lo * 5), Math.max(3, Math.round(lo)), v)) if (s.b - s.a > s.t * 2.5 && s.t < lo * 5 && outside(s.a, s.b, s.c, s.t, v)) low.push({ ...s, v });
+    for (const v of [0, 1]) for (const s of segments(C, w, h, Math.max(T, lo * 5), Math.max(3, Math.round(lo)), v)) if (s.b - s.a > s.t * 2.5 && s.t > (R.hi || T) * .7 && s.t < lo * 5 && outside(s.a, s.b, s.c, s.t, v)) low.push({ ...s, v });
     const P = new Uint8Array(w * h); for (const s of low) for (let a = Math.ceil(s.a); a < s.b; a++) for (let b = Math.ceil(s.c - s.t / 2); b < s.c + s.t / 2; b++) { const x = s.v ? b : a, y = s.v ? a : b; if (x >= 0 && y >= 0 && x < w && y < h) P[y * w + x] = 1; }
     for (const s of low) { const ops = [], go = (e, d) => { for (let k = 2; k < reach; k++) for (const u of [0, -s.t * .3, s.t * .3]) { const a = Math.round(e + d * k), b = Math.round(s.c + u), x = s.v ? b : a, y = s.v ? a : b; if (x < 0 || y < 0 || x >= w || y >= h) return 0; if (M[y * w + x] || P[y * w + x]) return k; } return 0; }; let { a, b } = s; const ka = go(a, -1), kb = go(b, 1); if (ka > T) ops.push([a - ka, a]); if (kb > T) ops.push([b, b + kb]); a -= ka; b += kb;
       const Q = ops.map(([p, q]) => ({ type: 'open', s: (p + q) / 2 - a, len: q - p })); walls.push(s.v ? { x1: s.c, y1: a, x2: s.c, y2: b, t: s.t, ops: Q, low: 1 } : { x1: a, y1: s.c, x2: b, y2: s.c, t: s.t, ops: Q, low: 1 }); }

@@ -1,10 +1,10 @@
-import { toGray, skew, recognize, rooms, parseDXF } from './recognize.js?v=49527d98';
-import { textLines, parse, scaleFrom } from './text.js?v=49527d98';
-import { findObjects } from './objects.js?v=49527d98';
-import { demoPlan, DEMO_ROOMS } from './demo.js?v=49527d98';
+import { toGray, skew, recognize, rooms, parseDXF } from './recognize.js?v=f131a396';
+import { textLines, parse, scaleFrom } from './text.js?v=f131a396';
+import { findObjects } from './objects.js?v=f131a396';
+import { demoPlan, DEMO_ROOMS } from './demo.js?v=f131a396';
 import * as THREE from 'three';
-import { Viewer, buildFloor } from './scene.js?v=49527d98';
-import { t, setLang, getLang, apply } from './i18n.js?v=49527d98';
+import { Viewer, buildFloor } from './scene.js?v=f131a396';
+import { t, setLang, getLang, apply } from './i18n.js?v=f131a396';
 
 const $ = i => document.getElementById(i), num = (v, d = 2) => (+v).toFixed(d).replace('.', ',');
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
