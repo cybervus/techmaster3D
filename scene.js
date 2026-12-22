@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 export const DOOR_H = 2.1;
-export const FLOORS = { wood: 'Дерево', tile: 'Плитка', stone: 'Бетон', carpet: 'Ковролин' };
+const FLOORS = ['wood', 'tile', 'stone', 'carpet'];
 
 // ---- процедурные текстуры ----
 function tex(draw, m) {
@@ -27,7 +27,7 @@ function mats() {
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .92, ...o });
   MAT = { wall: std('#f6f5f2'), top: std('#1b1c1e'), base: std('#ffffff'), door: std('#b08d68', { roughness: .6 }), frame: std('#fbfbf9', { roughness: .5 }), metal: std('#8d9196', { roughness: .35, metalness: .7 }), ceil: std('#fafaf8', { side: THREE.DoubleSide }), sill: std('#c9c6bf'),
     glass: new THREE.MeshStandardMaterial({ color: '#bfe0ee', transparent: true, opacity: .22, roughness: .05, depthWrite: false, side: THREE.DoubleSide }) };
-  for (const k in FLOORS) MAT[k] = std('#fff', { map: TEX[k](), roughness: k === 'tile' ? .45 : .85 });
+  for (const k of FLOORS) MAT[k] = std('#fff', { map: TEX[k](), roughness: k === 'tile' ? .45 : .85 });
   return MAT;
 }
 
@@ -125,10 +125,10 @@ export function buildFloor(f, R, roomMat, y0, under) {
   return g;
 }
 
-function label(name, area) {
-  const c = document.createElement('canvas'), k = c.getContext('2d'), font = '600 40px "Golos Text",sans-serif'; k.font = font;
-  const a = area.toFixed(1).replace('.', ',') + ' м²', w = Math.ceil(Math.max(k.measureText(name).width, k.measureText(a).width)) + 48; c.width = w; c.height = 124;
-  k.fillStyle = 'rgba(255,255,255,.94)'; k.beginPath(); k.roundRect(0, 0, w, 124, 14); k.fill(); k.fillStyle = '#17181a'; k.textAlign = 'center'; k.font = font; k.fillText(name, w / 2, 52); k.font = '500 36px "Golos Text",sans-serif'; k.fillStyle = '#5b5e62'; k.fillText(a, w / 2, 100);
+function label(name, area, unit) {
+  const c = document.createElement('canvas'), k = c.getContext('2d'), font = '600 40px "Onest",sans-serif'; k.font = font;
+  const a = area.toFixed(1).replace('.', ',') + ' ' + unit, w = Math.ceil(Math.max(k.measureText(name).width, k.measureText(a).width)) + 48; c.width = w; c.height = 124;
+  k.fillStyle = 'rgba(255,255,255,.94)'; k.beginPath(); k.roundRect(0, 0, w, 124, 14); k.fill(); k.fillStyle = '#17181a'; k.textAlign = 'center'; k.font = font; k.fillText(name, w / 2, 52); k.font = '500 36px "Onest",sans-serif'; k.fillStyle = '#5b5e62'; k.fillText(a, w / 2, 100);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.userData.asp = w / 124; s.renderOrder = 9; return s;
 }
 
@@ -173,7 +173,7 @@ export class Viewer {
   }
   setFloor(i) {
     this.cur = Math.max(0, Math.min(i, this.floors.length - 1)); const f = this.floors[this.cur]; this.solids = f ? f.group.userData.solids : []; this.labels.clear();
-    if (f?.R) for (const r of f.R.list) { if (r.area < 1.2) continue; const s = label(f.names(r), r.area); s.position.set(r.x + f.off.x, f.y + .5, r.y + f.off.z); this.labels.add(s); }
+    if (f?.R) for (const r of f.R.list) { if (r.area < 1.2) continue; const s = label(f.names(r), r.area, this.unit || 'm²'); s.position.set(r.x + f.off.x, f.y + .5, r.y + f.off.z); this.labels.add(s); }
     this.show();
   }
   show() {
@@ -183,8 +183,8 @@ export class Viewer {
   }
   setMode(m) { this.mode = m; this.keys.clear(); this.stick.x = this.stick.y = 0; if (m !== 'walk' && document.pointerLockElement) document.exitPointerLock(); this.show(); if (m === 'orbit') this.frame(); }
   frame(top) {
-    const b = this.bounds(), asp = this.cam.aspect || 1, y = this.floors[this.cur]?.y || 0, d = Math.max(b.d * 1.25, b.w / Math.min(asp, 1.7) * 1.1, 5) * 1.36 + 1.8;
-    this.orbit.target.set(b.cx, y + .4, b.cz); this.cam.position.set(b.cx + (top ? 0 : -d * .2), y + d * (top ? 1.05 : .98), b.cz + (top ? .01 : d * .46)); this.orbit.update(); this.dirty = 1;
+    const b = this.bounds(), asp = this.cam.aspect || 1, y = this.floors[this.cur]?.y || 0; let d = Math.max(b.d * 1.25, b.w / Math.min(asp, 1.7) * 1.1, 5) * 1.36 + 1.8 + y * 1.1; if (this.roomy) d *= 1.14;
+    this.orbit.target.set(b.cx, y * .5 + .4, b.cz); this.cam.position.set(b.cx + (top ? 0 : -d * .2), y + d * (top ? 1.05 : .98), b.cz + (top ? .01 : d * .46)); this.orbit.update(); this.dirty = 1;
   }
   place(x, z, yaw) { const f = this.floors[this.cur]; this.p.x = x; this.p.z = z; if (yaw != null) this.p.yaw = yaw; this.p.pitch = 0; if (f) this.collide(); this.dirty = 1; }
   collide() {

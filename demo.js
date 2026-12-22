@@ -1,5 +1,6 @@
 // Пример чертежа: рисуется как обычная картинка и проходит то же распознавание, что и загруженный план.
-export function demoPlan(style = 'solid') {
+const AT = [[2.6, 1.5], [6.9, 1.4], [10.3, .9], [3.2, 6.9], [6.8, 5.6], [9.8, 5.3], [9.7, 7.3]];
+export function demoPlan(style = 'solid', names = []) {
   const K = 118, OX = 150, OY = 140, c = document.createElement('canvas'); c.width = 1720; c.height = 1290;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = g.fillStyle = '#111'; g.lineWidth = 2;
   const X = v => OX + v * K, Y = v => OY + v * K, line = (...p) => { g.beginPath(); g.moveTo(X(p[0]), Y(p[1])); for (let i = 2; i < p.length; i += 2) g.lineTo(X(p[i]), Y(p[i + 1])); g.stroke(); }, box = (x, y, w, h) => g.strokeRect(X(x), Y(y), w * K, h * K);
@@ -25,8 +26,8 @@ export function demoPlan(style = 'solid') {
   g.lineWidth = 1.5;
   box(.6, 3.9, 2.4, .9); box(.6, 4.6, 2.4, .2); box(1.2, 2.4, 1.2, .7); box(3.7, 1, .5, 1.8); box(5.5, .4, 2.7, .6); box(6.3, 1.7, 1.2, .8); box(9.4, 1.4, 1.8, 2.1); box(9.5, 3, .7, .4); box(10.4, 3, .7, .4); box(.8, 5.4, 1, 2); box(10.9, 4.6, .75, 1.7); box(10.7, 7, .8, .9);
   g.beginPath(); g.arc(X(9.2), Y(6), 24, 0, 7); g.stroke();
-  g.textAlign = 'center'; g.font = '30px Arial, sans-serif'; for (const [t, x, y] of [['Гостиная', 2.6, 1.5], ['Кухня', 6.9, 1.4], ['Спальня', 10.3, .9], ['Детская', 3.2, 6.9], ['Холл', 6.8, 5.6], ['Санузел', 9.8, 5.3], ['Кабинет', 9.7, 7.3]]) g.fillText(t, X(x), Y(y));
+  g.textAlign = 'center'; g.font = '30px Arial, sans-serif'; AT.forEach(([x, y], i) => g.fillText(names[i] || '', X(x), Y(y)));
   line(0, -.65, 12, -.65); line(0, -.8, 0, -.1); line(12, -.8, 12, -.1); g.fillText('12000', X(6), Y(-.73)); line(-.65, 0, -.65, 8.4); line(-.8, 0, -.1, 0); line(-.8, 8.4, -.1, 8.4);
   return c;
 }
-export const DEMO_ROOMS = [['Гостиная', 2.6, 1.5], ['Кухня', 6.9, 1.4], ['Спальня', 10.3, .9], ['Детская', 3.2, 6.9], ['Холл', 6.8, 5.6], ['Санузел', 9.8, 5.3], ['Кабинет', 9.7, 7.3]].map(([n, x, y]) => ({ name: n, x: 150 + x * 118, y: 140 + y * 118 }));
+export const DEMO_ROOMS = AT.map(([x, y]) => ({ x: 150 + x * 118, y: 140 + y * 118 }));
