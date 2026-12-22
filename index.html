@@ -3,7 +3,7 @@
 <title>Techmaster 3D: plandan 3D maketə</title>
 <meta name="description" content="Planı yükləyin, divarlar və qapılar tapılsın, otaqlarda 3D gəzin. PNG, JPG, PDF, DXF.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="vendor/font/font.css?v=f131a396">
+<link rel="stylesheet" href="vendor/font/font.css?v=424b7812">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a1b1d);--ink:light-dark(#141517,#f1f1ee);--mut:light-dark(#5f6368,#a5a9ad);--line:light-dark(#d5d7d8,#3a3c3f);--soft:light-dark(#eef0f0,#292b2e);--table:light-dark(#c9cfd1,#101112);--acc:#ff5a1f;--accink:#170700;--sh:0 3px 14px #0003}
@@ -35,7 +35,7 @@ header{display:flex;align-items:center;gap:10px;padding:8px 16px;position:relati
   <div class="lang" role="group" data-l="lang"><button data-lang="az" lang="az">AZ</button><button data-lang="ru" lang="ru">RU</button></div>
   <button class="ic" id="gear" data-l="settings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
   <button class="ic" id="more" data-l="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-  <div id="menu" hidden><button id="mNew" data-t="mNew"></button><button id="mSave" data-t="mSave"></button><button id="mGlb" data-t="mGlb"></button><button id="mPng" data-t="mPng"></button>
+  <div id="menu" hidden><button id="mDraw" data-t="mDraw"></button><button id="mNew" data-t="mNew"></button><button id="mSave" data-t="mSave"></button><button id="mGlb" data-t="mGlb"></button><button id="mPng" data-t="mPng"></button>
     <div class="lang" role="group" data-l="lang"><button data-lang="az" lang="az">Azərbaycanca</button><button data-lang="ru" lang="ru">Русский</button></div></div>
   <input type="file" id="file" hidden accept="image/*,.pdf,.dxf,.dwg,.json"><input type="file" id="proj" hidden accept=".json,application/json">
 </header>
@@ -46,10 +46,11 @@ main{position:relative;min-height:0;display:grid;grid-template-columns:minmax(0,
 #home{overflow-y:auto;padding:16px clamp(20px,5vw,76px) 28px;display:flex;flex-direction:column;justify-content:safe center;gap:20px}body:not(.home) #home{display:none}
 h1{font-size:clamp(32px,4vw,52px);line-height:1.06;margin:0;font-weight:700;text-wrap:balance}#home p{margin:0;max-width:44ch}.mut{color:var(--mut);font-size:15px}
 #load{min-height:112px;flex-direction:column;gap:3px;font-size:22px;border-radius:14px;width:100%;max-width:460px}#load span{font-size:15px;font-weight:400}
+#hNew,#load{flex:none}.plus button{padding:0 4px;font-size:14.5px;white-space:nowrap}#hNew{max-width:460px;width:100%;min-height:76px;border-radius:14px;justify-content:flex-start;gap:16px;padding:10px 20px;text-align:left}#hNew svg{width:30px;height:30px}#hNew b{display:block;font-size:19px;font-weight:600;line-height:1.25}#hNew i{font-style:normal;font-weight:400;font-size:15px}
 .pair{display:flex;flex-wrap:wrap;gap:8px}
 #recent{max-width:460px}#recent h2{margin:0 0 6px}#recent ul{list-style:none;margin:0;padding:0}#recent li{display:flex;gap:4px;border-top:1px solid var(--line)}#recent li>button:first-child{flex:1;justify-content:space-between;background:none;padding:0 4px}#recent li b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#recent li span{color:var(--mut);font-size:14px;font-weight:400;flex:none}#recent li>button:last-child{background:none;color:var(--mut);padding:0 10px;font-size:14px}
 h2{font-size:17px;margin:0 0 10px;font-weight:600}
-@media(max-width:760px){.home main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(150px,30%) minmax(0,1fr)}.home #stage{order:-1}#home{justify-content:flex-start;gap:14px;padding:18px 18px 24px}#load{min-height:92px;max-width:none;font-size:20px}h1{font-size:30px}}
+@media(max-width:760px){.home main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(150px,30%) minmax(0,1fr)}.home #stage{order:-1}#home{justify-content:flex-start;gap:14px;padding:18px 18px 24px}#load{min-height:92px;max-width:none;font-size:20px}#hNew{max-width:none;min-height:68px}h1{font-size:30px}}
 .nogl.home main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.nogl.home #stage{display:none}
 </style>
 <main id="main">
@@ -57,6 +58,7 @@ h2{font-size:17px;margin:0 0 10px;font-weight:600}
     <h1 data-t="h1">Planı yükləyin, içində gəzin</h1>
     <p data-t="lead">Proqram divarları, qapıları və pəncərələri özü tapır və plandan 3D maket qurur.</p>
     <button class="go" id="load"><b data-t="choose">Plan seçin</b><span><i id="orT" style="font-style:normal"></i></span><span data-t="formats"></span></button>
+    <button id="hNew"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></svg><span><b data-t="drawBtn"></b><i data-t="drawSub"></i></span></button>
     <div class="pair"><button id="hDemo" data-t="demoBtn">Nümunəyə bax</button><button id="hOpen" data-t="openFile">Layihə faylını aç</button></div>
     <div id="recent" hidden><h2 data-t="recent"></h2><ul></ul></div>
     <p class="mut" data-t="priv">Plan yalnız sizin brauzerinizdə emal olunur, serverə göndərilmir.</p>
@@ -66,7 +68,7 @@ h2{font-size:17px;margin:0 0 10px;font-weight:600}
 #stage{position:relative;overflow:hidden;background:var(--table);touch-action:none;user-select:none;-webkit-user-select:none}
 #stage>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .card,.dock,.fl button,.hist{background:var(--bg);box-shadow:var(--sh);border-radius:12px}
-.dock{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:4px;padding:6px;max-width:calc(100% - 16px)}.dock button{background:none;white-space:nowrap}.dock button[aria-pressed=true]{background:var(--ink)}.dock button.go{background:var(--acc)}
+.dock{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:4px;padding:6px;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}.dock button{flex:none;background:none;white-space:nowrap}.dock button[aria-pressed=true]{background:var(--ink)}.dock button.go{background:var(--acc)}
 #tools button{flex-direction:column;gap:1px;font-size:13px;padding:5px 6px;min-width:62px;min-height:54px}
 #bar{position:absolute;left:50%;transform:translateX(-50%);top:12px;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;max-width:calc(100% - 220px);width:max-content}#bar p{margin:0;line-height:1.3;padding-right:8px}#bar b{display:block;white-space:nowrap}#bar span{font-size:14px;color:var(--mut)}#bar button{white-space:nowrap}
 .fl{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:150px}.fl button{max-width:100%;overflow:hidden;text-overflow:ellipsis}.fl button[aria-pressed=true]{background:var(--ink)}
@@ -75,7 +77,12 @@ h2{font-size:17px;margin:0 0 10px;font-weight:600}
 #stage>#map{inset:12px 12px auto auto;width:auto;height:auto;background:#fffffff0;border-radius:10px;box-shadow:var(--sh);cursor:pointer}
 #joy{position:absolute;left:22px;bottom:26px;width:124px;height:124px;border-radius:50%;background:#ffffff66;border:2px solid #fff;touch-action:none}#joy i{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:var(--acc)}
 #where{position:absolute;left:50%;transform:translateX(-50%);top:12px;background:#141517d9;color:#fff;border-radius:10px;padding:8px 14px;font-weight:600;white-space:nowrap}
-#lock{position:absolute;right:12px;bottom:14px;background:var(--bg);box-shadow:var(--sh)}
+#wb{position:absolute;right:12px;bottom:14px;display:flex;gap:8px}#wb button{box-shadow:var(--sh)}#lock{background:var(--bg)}.panel #wb{right:344px}
+#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0006;pointer-events:none;opacity:0}.locked #cross{opacity:1}
+#hud{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;display:flex;align-items:end;gap:10px;padding:10px 12px;max-width:calc(100% - 16px)}#hud label{margin:0;font-size:13.5px;width:92px;white-space:nowrap}#hud .big{width:104px}#hud .big input{font-weight:600;font-size:18px;border:2px solid var(--ink)}#hud .sel{width:132px}#hud .arr{display:flex;gap:2px;background:var(--soft);border-radius:8px}.hudon #tip{bottom:182px}.panel.walk #tip{display:none}
+#fmenu{position:absolute;padding:6px;display:grid;width:242px;z-index:12}#fmenu button{background:none;justify-content:flex-start;text-align:left}#fmenu button:hover{background:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.chips button{min-height:38px;padding:0 12px;font-size:14.5px}#catB{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}#catB button{flex-direction:column;gap:2px;padding:4px 2px 7px;font-size:13px;line-height:1.2;font-weight:400;background:var(--soft);justify-content:flex-start}#catB button[aria-pressed=true]{background:var(--soft);outline:3px solid var(--acc);color:var(--ink)}#catB canvas{width:100%;height:auto;display:block}
+.swl{font-size:15px;margin:12px 0 14px}.sw{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.sw button,.sw input{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;border:1px solid #0003;font-size:13px}.sw input{padding:3px;background:none;cursor:pointer}.sw button[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:1px}
 #busy{position:absolute;inset:0;display:grid;place-items:center;background:#0006;color:#fff;font-size:20px;font-weight:600;z-index:30;text-align:center;padding:20px}
 #drop{position:absolute;inset:14px;border:4px dashed var(--acc);border-radius:16px;background:#fffd;display:grid;place-items:center;font-size:24px;font-weight:600;color:#141517;z-index:31;pointer-events:none}
 aside{position:absolute;right:12px;top:12px;width:320px;max-height:calc(100% - 24px);overflow-y:auto;background:var(--bg);border-radius:14px;box-shadow:0 8px 30px #0004;padding:14px 18px 18px;z-index:10}
@@ -90,26 +97,37 @@ input[type=number],input[type=text],select{height:44px;width:100%;border:1px sol
 @media(max-width:760px){
 #bar{left:8px;right:8px;top:8px;max-width:none;width:auto;padding:8px;flex-wrap:wrap}#bar p{flex:1 1 100%;padding:0 4px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}#bar button{flex:1;padding:0 8px}
 .fl{left:8px;top:8px;flex-direction:row;max-width:calc(100% - 16px);overflow-x:auto;padding-bottom:4px}.fl button{flex:none;padding:0 12px;max-width:140px}.plan .fl{top:122px;max-width:calc(100% - 160px)}.walk .fl{top:58px;flex-direction:column;overflow:visible}
-.hist{top:122px;bottom:auto;left:auto;right:8px}.dock{bottom:8px;gap:2px;padding:4px}#tools{width:calc(100% - 16px)}#tools button{flex:1;min-width:0;font-size:12.5px;padding:4px 0}#tip{bottom:78px;font-size:14px}#toast{bottom:124px}.walk #tip{bottom:172px}
+.hist{top:122px;bottom:auto;left:auto;right:8px}.dock{bottom:8px;gap:2px;padding:4px}#tools{width:calc(100% - 16px)}#tools button{flex:1 0 auto;min-width:54px;font-size:12.5px;padding:4px 3px}#tip{bottom:78px;font-size:14px}.orbit .hist{top:8px}.orbit .fl{max-width:calc(100% - 160px)}#wb{right:10px;bottom:26px}.panel #wb{display:none}.panel #hud{display:none}
+#hud{bottom:74px;display:grid;grid-template-columns:repeat(6,1fr);gap:6px 8px;padding:8px 10px;width:calc(100% - 16px)}#hud label,#hud .big,#hud .sel{width:auto;grid-column:span 2;font-size:12.5px}#hud .arr{grid-column:span 4;justify-content:space-between}#hud .big[data-h=r]{grid-column:span 2}#hud>button{grid-column:span 2;padding:0 6px}#hud #hEnd{grid-column:span 6;min-height:38px}#hud input,#hud select{height:40px;padding:0 8px}.hudon #tip{display:none}#toast{bottom:124px}.walk #tip{bottom:172px}
 #where{left:8px;transform:none}#stage>#map{inset:8px 8px auto auto}.dock button{padding:0 11px}
 aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:16px 16px 0 0}}
 @media(hover:hover) and (pointer:fine){#joy{display:none}}
-@media(min-width:761px){.panel #bar{left:12px;right:auto;transform:none;max-width:calc(100% - 356px)}.panel .fl{top:92px}}
+@media(min-width:761px){.panel #bar{left:12px;right:auto;transform:none;max-width:calc(100% - 356px)}.panel.plan .fl{top:92px}}
 </style>
   <div id="stage">
     <canvas id="gl" data-l="glL"></canvas><canvas id="cv" data-l="cvL"></canvas>
     <div class="fl" id="floors" data-l="floors" role="group"></div>
     <div id="bar" class="card" data-in="plan"><p><b id="dim"></b><span id="src"></span> <span id="cnt"></span></p><button id="scGo" data-t="fixScale"></button><button class="go" id="build" data-t="go3d"></button></div>
     <div id="tools" class="dock" data-in="plan" role="toolbar" data-l="tools"></div>
-    <div class="hist" data-in="plan"><button class="ic" id="undo" data-l="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="ic" id="redo" data-l="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button class="ic" id="fit" data-l="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+    <div class="hist" data-in="plan orbit"><button class="ic" id="undo" data-l="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="ic" id="redo" data-l="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button class="ic" id="fit" data-l="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
     <div id="where" data-in="walk"></div><canvas id="map" data-in="walk" data-l="mapL"></canvas>
     <div id="joy" data-in="walk" data-l="joyL"><i></i></div>
-    <div class="dock" data-in="orbit"><button id="top" data-t="top"></button><button id="lab" aria-pressed="true" data-t="labels"></button><button class="go" id="enter" data-t="enter"></button></div>
-    <div data-in="walk"><button id="lock" data-t="lock"></button></div>
+    <div class="dock" data-in="orbit"><button class="go" id="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-t="add"></span></button><button id="top" data-t="top"></button><button id="lab" aria-pressed="true" data-t="labels"></button><button id="enter" data-t="enter"></button></div>
+    <div data-in="walk" id="wb"><button id="lock" data-t="lock"></button><button class="go" id="add2"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-t="add"></span></button></div>
+    <div id="cross" data-in="walk"></div><div id="fmenu" class="card" hidden></div>
+    <div id="hud" class="card" hidden>
+      <label data-h="w" class="big"><span data-t="lenM"></span><input type="text" id="hL" inputmode="decimal" autocomplete="off"></label>
+      <div data-h="w" class="arr" role="group" data-l="dirs"><button class="ic" id="hLf" data-l="left"><svg viewBox="0 0 24 24"><path d="M20 12H4M10 6l-6 6 6 6"/></svg></button><button class="ic" id="hU" data-l="upD"><svg viewBox="0 0 24 24"><path d="M12 20V4M6 10l6-6 6 6"/></svg></button><button class="ic" id="hDn" data-l="downD"><svg viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></svg></button><button class="ic" id="hR" data-l="right"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg></button></div>
+      <label data-h="r" class="big"><span data-t="width"></span><input type="text" id="hW" inputmode="decimal" autocomplete="off" value="4,00"></label><label data-h="r" class="big"><span data-t="lenM"></span><input type="text" id="hD" inputmode="decimal" autocomplete="off" value="3,00"></label>
+      <label><span data-t="thick"></span><input type="text" id="hT" inputmode="decimal" value="0,20"></label><label><span data-t="ceilH"></span><input type="text" id="hH" inputmode="decimal"></label>
+      <label class="sel"><span data-t="meas"></span><select id="hM"><option value="in" data-t="mIn"></option><option value="out" data-t="mOut"></option><option value="ax" data-t="mAx"></option></select></label>
+      <button data-h="w" id="hEnd" data-t="finish"></button><button data-h="r" class="go" id="hPut" data-t="putR"></button>
+    </div>
     <div id="tip" hidden></div>
   </div>
   <aside id="side" hidden>
     <button class="ic" id="close" data-l="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <section id="sCat" style="border:0;padding:4px 0 0"><h2 data-t="addT" style="padding-right:40px"></h2><div id="catS" class="chips"></div><div id="catB"></div></section>
     <section id="sSel"><h2 id="selT"></h2><div id="selB"></div></section>
     <section id="sScale"><h2 data-t="scale"></h2><label><span data-t="realLen"></span><input type="number" id="scV" step="0.01" min="0.05" inputmode="decimal"></label><button class="go wide" id="scOk" data-t="apply"></button></section>
     <div id="sSet">
@@ -124,10 +142,10 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
         <label><span data-t="height"></span><input type="number" id="fH" step="0.1" min="2" max="12"></label>
         <div class="row" id="lx"><label><span data-t="dx"></span><input type="number" id="fX" step="0.1"></label><label><span data-t="dy"></span><input type="number" id="fZ" step="0.1"></label></div>
         <button class="wide" id="fDel" data-t="fDel"></button></section>
-      <section><h2 data-t="viewH"></h2><label class="ck"><input type="checkbox" id="objs" checked> <span data-t="showObjs"></span></label><label class="ck"><input type="checkbox" id="under"> <span data-t="under"></span></label><label><span data-t="eye"></span><input type="number" id="eye" step="0.05" min="0.5" max="3"></label></section>
+      <section><h2 data-t="viewH"></h2><label class="ck"><input type="checkbox" id="objs" checked> <span data-t="showObjs"></span></label><label class="ck" id="dimL"><input type="checkbox" id="dimC"> <span data-t="showDims"></span></label><label class="ck" id="underL"><input type="checkbox" id="under"> <span data-t="under"></span></label><label><span data-t="eye"></span><input type="number" id="eye" step="0.05" min="0.5" max="3"></label></section>
     </div>
   </aside>
   <div id="toast" role="status" hidden></div><div id="busy" data-t="load3d">3D yüklənir…</div><div id="drop" hidden data-t="dropHere"></div>
 </main>
-<script type="module" src="app.js?v=f131a396"></script>
+<script type="module" src="app.js?v=424b7812"></script>
 </body></html>

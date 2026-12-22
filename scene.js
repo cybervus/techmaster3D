@@ -1,9 +1,10 @@
 // 3D: построение этажа из стен и проёмов, свет, макет и прогулка от первого лица.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { ITEM, OPS, itemFrame, itemH, itemZ, wallH } from './items.js?v=424b7812';
 
 export const DOOR_H = 2.1;
-const FLOORS = ['wood', 'tile', 'stone', 'carpet'];
+export const FLOORS = ['wood', 'wood2', 'tile', 'marble', 'stone', 'carpet'];
 
 // ---- процедурные текстуры ----
 function tex(draw, m) {
@@ -12,11 +13,13 @@ function tex(draw, m) {
 }
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const noise = (g, n, a) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,255,255'},${a * rnd()})`; g.fillRect(rnd() * 512, rnd() * 512, 2, 2); } };
-const TEX = {
-  wood: () => tex(g => {
-    for (let r = 0; r < 8; r++) { let x = -rnd() * 300; while (x < 512) { const l = 260 + rnd() * 120, k = rnd() * 22; for (const d of [0, 512]) { g.fillStyle = `rgb(${190 + k},${160 + k},${126 + k * .9})`; g.fillRect(x + (x < 0 ? d : 0), r * 64, l, 64); } g.fillStyle = 'rgba(70,40,15,.45)'; g.fillRect(x, r * 64, 1.5, 64); x += l; } g.fillStyle = 'rgba(70,40,15,.4)'; g.fillRect(0, r * 64, 512, 1.5); }
+const planks = (g, R, G, B) => {
+    for (let r = 0; r < 8; r++) { let x = -rnd() * 300; while (x < 512) { const l = 260 + rnd() * 120, k = rnd() * 22; for (const d of [0, 512]) { g.fillStyle = `rgb(${R + k},${G + k},${B + k * .9})`; g.fillRect(x + (x < 0 ? d : 0), r * 64, l, 64); } g.fillStyle = 'rgba(70,40,15,.45)'; g.fillRect(x, r * 64, 1.5, 64); x += l; } g.fillStyle = 'rgba(70,40,15,.4)'; g.fillRect(0, r * 64, 512, 1.5); }
     for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(95,58,24,${.10 * rnd()})`; g.fillRect(rnd() * 512, rnd() * 512, 60 + rnd() * 160, 1); }
-  }, 1.3),
+};
+const TEX = {
+  wood: () => tex(g => planks(g, 190, 160, 126), 1.3), wood2: () => tex(g => planks(g, 112, 78, 54), 1.3),
+  marble: () => tex(g => { g.fillStyle = '#e9e8e4'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(110,112,118,${.08 + rnd() * .2})`; g.lineWidth = .6 + rnd() * 2.4; g.beginPath(); let x = rnd() * 512, y = rnd() * 512; g.moveTo(x, y); for (let k = 0; k < 7; k++) { x += 30 + rnd() * 60; y += (rnd() - .35) * 90; g.lineTo(x, y); } g.stroke(); } g.strokeStyle = '#c4c3be'; g.lineWidth = 2; g.strokeRect(0, 0, 512, 512); }, 1.2),
   tile: () => tex(g => { g.fillStyle = '#a9adad'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const k = rnd() * 6; g.fillStyle = `rgb(${220 + k},${223 + k},${222 + k})`; g.fillRect(i * 256 + 2, j * 256 + 2, 252, 252); } noise(g, 1500, .05); }, 1.2),
   stone: () => tex(g => { g.fillStyle = '#b4b3ad'; g.fillRect(0, 0, 512, 512); noise(g, 9000, .1); }, 2),
   carpet: () => tex(g => { g.fillStyle = '#8b8f97'; g.fillRect(0, 0, 512, 512); noise(g, 26000, .22); }, 1)
@@ -25,23 +28,24 @@ let MAT;
 function mats() {
   if (MAT) return MAT;
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .92, ...o });
-  MAT = { wall: std('#f6f5f2'), top: std('#1b1c1e'), base: std('#ffffff'), door: std('#b08d68', { roughness: .6 }), frame: std('#fbfbf9', { roughness: .5 }), metal: std('#8d9196', { roughness: .35, metalness: .7 }), ceil: std('#fafaf8', { side: THREE.DoubleSide }), sill: std('#c9c6bf'), woodD: std('#8a6545', { roughness: .6 }), woodL: std('#c39a6b', { roughness: .55 }), white: std('#fbfbfa', { roughness: .35 }), front: std('#dfe3e4', { roughness: .45 }), linen: std('#e9e4da'), fabric: std('#6f7f91'), dark: std('#2b2d30', { roughness: .4 }), stoneT: std('#5d6063', { roughness: .35 }), shade: std('#cfd6d9', { roughness: .3 }),
+  MAT = { wall: std('#f6f5f2'), top: std('#1b1c1e'), base: std('#ffffff'), door: std('#b08d68', { roughness: .6 }), frame: std('#fbfbf9', { roughness: .5 }), metal: std('#8d9196', { roughness: .35, metalness: .7 }), ceil: std('#fafaf8', { side: THREE.DoubleSide }), sill: std('#c9c6bf'), woodD: std('#8a6545', { roughness: .6 }), woodL: std('#c39a6b', { roughness: .55 }), white: std('#fbfbfa', { roughness: .35 }), front: std('#dfe3e4', { roughness: .45 }), linen: std('#e9e4da'), fabric: std('#6f7f91'), dark: std('#2b2d30', { roughness: .4 }), stoneT: std('#5d6063', { roughness: .35 }), shade: std('#cfd6d9', { roughness: .3 }), art: std('#c8714a'), screen: std('#0d1014', { roughness: .15 }), mirror: std('#dfe9ee', { roughness: .08, metalness: .55 }), glow: std('#fff6e0', { emissive: '#ffdf9e', emissiveIntensity: .7 }), leaf: std('#4f7d47', { side: THREE.DoubleSide }), leaf2: std('#6b9a55'), soil: std('#4a382b'),
     glass: new THREE.MeshStandardMaterial({ color: '#bfe0ee', transparent: true, opacity: .22, roughness: .05, depthWrite: false, side: THREE.DoubleSide }) };
   for (const k of FLOORS) MAT[k] = std('#fff', { map: TEX[k](), roughness: k === 'tile' ? .45 : .85 });
   return MAT;
 }
+const tinted = k => mats()[k] ||= new THREE.MeshStandardMaterial({ color: k.slice(1), roughness: .85 }); // '~#rrggbb'
 
 // ---- накопитель геометрии по материалам ----
 class Bag {
   constructor() { this.m = {}; }
   quad(mat, p, n, uv) { const b = this.m[mat] ||= { p: [], n: [], u: [] }; for (const k of [0, 1, 2, 0, 2, 3]) { b.p.push(...p[k]); b.n.push(...n); b.u.push(...uv[k]); } }
   // короб в осях стены: s вдоль, v поперёк, y вверх
-  box(mat, F, s0, s1, v0, v1, y0, y1, topMat) {
+  box(mat, F, s0, s1, v0, v1, y0, y1, topMat, sides) { // sides(s0, s1, y0, y1, грань) рисует боковые грани сам
     if (s1 - s0 < 1e-3 || v1 - v0 < 1e-4 || y1 - y0 < 1e-3) return;
     const P = (s, v, y) => [F.x + F.ux * s - F.uy * v, y, F.y + F.uy * s + F.ux * v], N = (s, v) => [F.ux * s - F.uy * v, 0, F.uy * s + F.ux * v];
     const q = (a, b, c, d, n, m, uw) => this.quad(m || mat, [a, b, c, d], n, [[0, y0], [uw, y0], [uw, y1], [0, y1]]);
-    q(P(s0, v1, y0), P(s1, v1, y0), P(s1, v1, y1), P(s0, v1, y1), N(0, 1), null, s1 - s0);
-    q(P(s1, v0, y0), P(s0, v0, y0), P(s0, v0, y1), P(s1, v0, y1), N(0, -1), null, s1 - s0);
+    const A = (a, b, m) => q(P(a, v1, y0), P(b, v1, y0), P(b, v1, y1), P(a, v1, y1), N(0, 1), m, b - a), B = (a, b, m) => q(P(b, v0, y0), P(a, v0, y0), P(a, v0, y1), P(b, v0, y1), N(0, -1), m, b - a);
+    if (sides) for (const [R, D] of [[sides[0], A], [sides[1], B]]) for (const [a, b, m] of R) { const x = Math.max(a, s0), y = Math.min(b, s1); if (y - x > 1e-4) D(x, y, m); } else { A(s0, s1); B(s0, s1); }
     q(P(s1, v1, y0), P(s1, v0, y0), P(s1, v0, y1), P(s1, v1, y1), N(1, 0), null, v1 - v0);
     q(P(s0, v0, y0), P(s0, v1, y0), P(s0, v1, y1), P(s0, v0, y1), N(-1, 0), null, v1 - v0);
     q(P(s0, v1, y1), P(s1, v1, y1), P(s1, v0, y1), P(s0, v0, y1), [0, 1, 0], topMat, s1 - s0);
@@ -56,7 +60,7 @@ class Bag {
     for (const k in this.m) {
       const b = this.m[k], g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
-      const me = new THREE.Mesh(g, M[k]); me.position.y = y; me.name = k; me.castShadow = k !== 'glass'; me.receiveShadow = k !== 'glass'; group.add(me);
+      const me = new THREE.Mesh(g, M[k] || tinted(k)); me.position.y = y; me.name = k; me.castShadow = k !== 'glass'; me.receiveShadow = k !== 'glass'; group.add(me);
     }
   }
 }
@@ -78,50 +82,76 @@ export function frameOf(q, m) {
   return { x: x1, y: y1, ux: (q.x2 - q.x1) * m / l, uy: (q.y2 - q.y1) * m / l, l, t: q.t * m };
 }
 
-// f: этаж {walls, mpp, height, ...}; R: rooms(); roomMat(room)->имя материала
 // ---- мебель: простые объёмы. Локально: s вдоль ширины, v от спинки к лицу ----
+const MAIN = { bed: 'fabric', sofa: 'fabric', armchair: 'fabric', table: 'woodL', chair: 'woodL', wardrobe: 'front', dresser: 'front', night: 'woodL', bookcase: 'woodL', counter: 'front', wcab: 'front', fridge: 'metal', picture: 'art', rug: 'fabric', curtain: 'linen', lamp: 'linen', pendant: 'linen', column: 'wall', stairs: 'woodL', wshelf: 'woodL', shower: 'metal', tv: 'dark', mirror: 'metal' };
+export const canTint = t => t in MAIN;
 function furnish(bag, o, m, H, solids) {
-  const w = o.w * m, d = o.d * m, x = o.x * m, y = o.y * m, F = [{ x: x - w / 2, y: y - d / 2, ux: 1, uy: 0 }, { x: x + d / 2, y: y - w / 2, ux: 0, uy: 1 }, { x: x + w / 2, y: y + d / 2, ux: -1, uy: 0 }, { x: x - d / 2, y: y + w / 2, ux: 0, uy: -1 }][o.rot % 4];
-  const B = (mt, a, b, c, e, y0, y1, top) => bag.box(mt, F, a, b, c, e, y0, y1, top), O = (mt, cs, cv, rs, rv, y0, y1, top) => bag.oval(mt, F, cs, cv, rs, rv, y0, y1, top); let h = .8;
+  const F = itemFrame(o, m), w = F.w, d = F.d, c = ITEM[o.type], z = itemZ(o, H), dh = Math.min(c.h, H), ky = o.type === 'stairs' ? 1 : itemH(o, H) / dh, X = k => o.color && k === MAIN[o.type] ? '~' + o.color : k; let h = c.m === 'f' ? itemH(o, H) : 0;
+  const B = (mt, a, b, c, e, y0, y1, top) => bag.box(X(mt), F, a, b, c, e, z + y0 * ky, z + y1 * ky, top && X(top)), O = (mt, cs, cv, rs, rv, y0, y1, top) => bag.oval(X(mt), F, cs, cv, rs, rv, z + y0 * ky, z + y1 * ky, top && X(top));
   const legs = (t, k = .05) => { for (const a of [.03, w - .03 - k]) for (const c of [.03, d - .03 - k]) B('woodD', a, a + k, c, c + k, 0, t); };
   switch (o.type) {
-    case 'bed': { h = .55; B('woodD', 0, w, 0, .06, 0, 1); B('woodD', 0, w, .06, d, .08, .3); B('linen', .03, w - .03, .08, d - .03, .3, .52); B('fabric', .02, w - .02, d * .36, d - .01, .3, .55); const n = w > 1.25 ? 2 : 1, g = .08, pw = (w - g * (n + 1)) / n; for (let i = 0; i < n; i++) B('white', g + i * (pw + g), g + i * (pw + g) + pw, .12, .5, .52, .63); break; }
-    case 'sofa': { h = .75; const a = Math.min(.2, w * .12); B('fabric', 0, w, 0, d, .1, .42); B('fabric', 0, w, 0, .22, .42, .82); B('fabric', 0, a, .22, d, .42, .6); B('fabric', w - a, w, .22, d, .42, .6); const n = Math.max(1, Math.round((w - 2 * a) / .75)), q = (w - 2 * a) / n; for (let i = 0; i < n; i++) B('linen', a + i * q + .015, a + (i + 1) * q - .015, .22, d - .02, .42, .5); break; }
-    case 'table': h = Math.min(w, d) < .6 && Math.max(w, d) < 1.1 ? .45 : .75; B('woodL', 0, w, 0, d, h - .04, h); legs(h - .04); break;
-    case 'chair': h = .5; B('woodL', 0, w, 0, d, .42, .46); legs(.42, .04); B('woodL', 0, w, 0, .04, .46, .9); break;
-    case 'wardrobe': { h = Math.min(2.2, H - .1); B('white', 0, w, 0, d - .02, 0, h); const n = Math.max(1, Math.round(w / .55)); for (let i = 0; i < n; i++) { B('front', w * i / n + .006, w * (i + 1) / n - .006, d - .02, d, .06, h - .02); B('metal', w * (i + (i % 2 ? .1 : .9)) / n - .01, w * (i + (i % 2 ? .1 : .9)) / n + .01, d, d + .025, .95, 1.15); } break; }
-    case 'counter': { h = .9; B('white', 0, w, 0, d - .04, .1, .86); B('dark', .02, w - .02, .02, d - .1, 0, .1); B('stoneT', 0, w, 0, d, .86, .9); const n = Math.max(1, Math.round(w / .6)); for (let i = 0; i < n; i++) { B('front', w * i / n + .005, w * (i + 1) / n - .005, d - .04, d - .02, .12, .85); B('metal', w * (i + .3) / n, w * (i + .7) / n, d - .02, d, .77, .785); } break; }
-    case 'stove': h = .9; B('white', 0, w, 0, d - .02, 0, .89); B('dark', .02, w - .02, .02, d - .03, .89, .905); B('dark', .05, w - .05, d - .02, d, .2, .7); for (const a of [.3, .7]) for (const c of [.3, .7]) O('metal', w * a, d * c, w * .13, d * .13, .905, .915); break;
-    case 'sink': h = .85; if (o.over) { O('white', w / 2, d / 2, w * .46, d * .44, .9, .93, 'shade'); } else { B('white', w * .38, w * .62, 0, d * .4, 0, .72); B('white', 0, w, 0, d, .72, .85); O('shade', w / 2, d * .56, w * .36, d * .32, .85, .853); } B('metal', w / 2 - .015, w / 2 + .015, .03, .17, o.over ? 1.05 : .98, o.over ? 1.08 : 1.01); B('metal', w / 2 - .015, w / 2 + .015, .03, .06, .85, 1.08); break;
-    case 'toilet': h = .75; B('white', w * .06, w * .94, 0, d * .27, .38, .8); O('white', w / 2, d * .62, w * .36, d * .34, 0, .38); O('white', w / 2, d * .62, w * .46, d * .38, .36, .43, 'linen'); break;
-    case 'bath': h = .58; B('white', 0, w, 0, .07, 0, .58); B('white', 0, w, d - .07, d, 0, .58); B('white', 0, .08, .07, d - .07, 0, .58); B('white', w - .08, w, .07, d - .07, 0, .58); B('shade', .08, w - .08, .07, d - .07, .1, .16); B('metal', .06, .1, d / 2 - .02, d / 2 + .02, .58, .74); break;
-    case 'shower': h = 2; B('white', 0, w, 0, d, 0, .1, 'shade'); B('glass', 0, w, d - .012, d, .1, 2); B('glass', w - .012, w, 0, d, .1, 2); B('metal', w * .5 - .012, w * .5 + .012, .02, .045, 1, 2.1); B('metal', w * .5 - .1, w * .5 + .1, .05, .25, 2.08, 2.1); break;
+    case 'bed': { B('woodD', 0, w, 0, .06, 0, 1); B('woodD', 0, w, .06, d, .08, .3); B('linen', .03, w - .03, .08, d - .03, .3, .52); B('fabric', .02, w - .02, d * .36, d - .01, .3, .55); const n = w > 1.25 ? 2 : 1, g = .08, pw = (w - g * (n + 1)) / n; for (let i = 0; i < n; i++) B('white', g + i * (pw + g), g + i * (pw + g) + pw, .12, .5, .52, .63); break; }
+    case 'sofa': { const a = Math.min(.2, w * .12); B('fabric', 0, w, 0, d, .1, .42); B('fabric', 0, w, 0, .22, .42, .82); B('fabric', 0, a, .22, d, .42, .6); B('fabric', w - a, w, .22, d, .42, .6); const n = Math.max(1, Math.round((w - 2 * a) / .75)), q = (w - 2 * a) / n; for (let i = 0; i < n; i++) B('linen', a + i * q + .015, a + (i + 1) * q - .015, .22, d - .02, .42, .5); break; }
+    case 'table': { const T = !o.h && Math.min(w, d) < .6 && Math.max(w, d) < 1.1 ? .45 : .75; B('woodL', 0, w, 0, d, T - .04, T); legs(T - .04); break; }
+    case 'chair': B('woodL', 0, w, 0, d, .42, .46); legs(.42, .04); B('woodL', 0, w, 0, .04, .46, .9); break;
+    case 'wardrobe': { B('white', 0, w, 0, d - .02, 0, dh); const n = Math.max(1, Math.round(w / .55)); for (let i = 0; i < n; i++) { B('front', w * i / n + .006, w * (i + 1) / n - .006, d - .02, d, .06, dh - .02); B('metal', w * (i + (i % 2 ? .1 : .9)) / n - .01, w * (i + (i % 2 ? .1 : .9)) / n + .01, d, d + .025, .95, 1.15); } break; }
+    case 'counter': { B('white', 0, w, 0, d - .04, .1, .86); B('dark', .02, w - .02, .02, d - .1, 0, .1); B('stoneT', 0, w, 0, d, .86, .9); const n = Math.max(1, Math.round(w / .6)); for (let i = 0; i < n; i++) { B('front', w * i / n + .005, w * (i + 1) / n - .005, d - .04, d - .02, .12, .85); B('metal', w * (i + .3) / n, w * (i + .7) / n, d - .02, d, .77, .785); } break; }
+    case 'stove': B('white', 0, w, 0, d - .02, 0, .89); B('dark', .02, w - .02, .02, d - .03, .89, .905); B('dark', .05, w - .05, d - .02, d, .2, .7); for (const a of [.3, .7]) for (const c of [.3, .7]) O('metal', w * a, d * c, w * .13, d * .13, .905, .915); break;
+    case 'sink': if (o.over) { O('white', w / 2, d / 2, w * .46, d * .44, .9, .93, 'shade'); } else { B('white', w * .38, w * .62, 0, d * .4, 0, .72); B('white', 0, w, 0, d, .72, .85); O('shade', w / 2, d * .56, w * .36, d * .32, .85, .853); } B('metal', w / 2 - .015, w / 2 + .015, .03, .17, o.over ? 1.05 : .98, o.over ? 1.08 : 1.01); B('metal', w / 2 - .015, w / 2 + .015, .03, .06, .85, 1.08); break;
+    case 'toilet': B('white', w * .06, w * .94, 0, d * .27, .38, .8); O('white', w / 2, d * .62, w * .36, d * .34, 0, .38); O('white', w / 2, d * .62, w * .46, d * .38, .36, .43, 'linen'); break;
+    case 'bath': B('white', 0, w, 0, .07, 0, .58); B('white', 0, w, d - .07, d, 0, .58); B('white', 0, .08, .07, d - .07, 0, .58); B('white', w - .08, w, .07, d - .07, 0, .58); B('shade', .08, w - .08, .07, d - .07, .1, .16); B('metal', .06, .1, d / 2 - .02, d / 2 + .02, .58, .74); break;
+    case 'shower': B('white', 0, w, 0, d, 0, .1, 'shade'); B('glass', 0, w, d - .012, d, .1, 2); B('glass', w - .012, w, 0, d, .1, 2); B('metal', w * .5 - .012, w * .5 + .012, .02, .045, 1, 2.1); B('metal', w * .5 - .1, w * .5 + .1, .05, .25, 2.08, 2.1); break;
     case 'stairs': { const n = o.n || 10, r = Math.min(.18, H / n), q = d / n; for (let i = 0; i < n; i++) B('woodL', 0, w, i * q, (i + 1) * q, 0, r * (n - i)); return; }
+    case 'armchair': { const a = Math.min(.18, w * .2); B('fabric', 0, w, 0, d, .1, .4); B('fabric', 0, w, 0, .2, .4, .85); B('fabric', 0, a, .2, d, .4, .6); B('fabric', w - a, w, .2, d, .4, .6); B('linen', a + .01, w - a - .01, .2, d - .02, .4, .5); break; }
+    case 'dresser': { B('white', 0, w, 0, d - .02, .06, .85, 'woodL'); const n = Math.max(1, Math.round(w / .6)); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const y = .08 + k * .255; B('front', w * i / n + .006, w * (i + 1) / n - .006, d - .02, d, y, y + .245); B('metal', w * (i + .35) / n, w * (i + .65) / n, d, d + .015, y + .19, y + .205); } break; }
+    case 'night': B('woodL', 0, w, 0, d - .02, .08, .5); B('white', .02, w - .02, d - .02, d, .1, .28); B('white', .02, w - .02, d - .02, d, .3, .48); break;
+    case 'bookcase': { B('woodL', 0, .025, 0, d, 0, 2); B('woodL', w - .025, w, 0, d, 0, 2); B('woodL', 0, w, 0, .012, 0, 2); const C = ['fabric', 'dark', 'woodD', 'linen', 'art', 'metal']; for (let i = 0; i <= 5; i++) { const y = i * .395; B('woodL', .025, w - .025, 0, d, y, y + .025); if (i < 5) for (let x = .04, k = i * 7; x < w - .12 && x < w * (.55 + (i * 37 % 5) * .1); k++) { const q = .025 + (k * 31 % 5) * .006; B(C[k * 5 % 6], x, x + q, .03, d - .06, y + .025, y + .22 + (k * 17 % 6) * .015); x += q + .002; } } break; }
+    case 'wcab': { B('white', 0, w, 0, d - .02, 0, .7); const n = Math.max(1, Math.round(w / .5)); for (let i = 0; i < n; i++) { B('front', w * i / n + .005, w * (i + 1) / n - .005, d - .02, d, .005, .695); B('metal', w * (i + (i % 2 ? .12 : .88)) / n - .008, w * (i + (i % 2 ? .12 : .88)) / n + .008, d, d + .02, .05, .2); } break; }
+    case 'fridge': B('metal', 0, w, 0, d - .05, .03, 1.9); B('metal', .004, w - .004, d - .045, d, .06, .68); B('metal', .004, w - .004, d - .045, d, .7, 1.89); B('dark', .05, .07, d, d + .03, .35, .62); B('dark', .05, .07, d, d + .03, .78, 1.2); break;
+    case 'washer': B('white', 0, w, 0, d - .02, 0, .85); B('dark', w * .2, w * .8, d - .02, d, .2, .62); B('metal', w * .24, w * .76, d, d + .012, .24, .58); B('dark', w * .29, w * .71, d + .012, d + .016, .28, .54); B('shade', .02, w - .02, d - .02, d - .01, .72, .83); break;
+    case 'tv': B('dark', 0, w, .02, d, 0, .72); B('screen', .015, w - .015, d, d + .002, .02, .705); break;
+    case 'picture': B('woodD', 0, w, 0, d, 0, .6); B('white', .025, w - .025, d, d + .003, .025, .575); B('art', w * .14, w * .86, d + .003, d + .005, .09, .51); break;
+    case 'mirror': B('metal', 0, w, 0, d, 0, 1.1); B('mirror', .02, w - .02, d, d + .003, .02, 1.08); break;
+    case 'wshelf': { B('woodL', 0, w, 0, d, 0, .03); const C = ['fabric', 'art', 'woodD', 'linen']; for (let i = 0; i < 6; i++) B(C[i % 4], .06 + i * .035, .09 + i * .035, .02, d - .05, .03, .2 + (i * 7 % 4) * .018); O('white', w * .78, d * .5, .05, .05, .03, .17); break; }
+    case 'curtain': { const n = Math.max(6, Math.round(w / .09)); B('metal', -.05, w + .05, .04, .06, 2.46, 2.49); for (let i = 0; i < n; i++) if (Math.abs((i + .5) / n - .5) > .2) B('linen', w * i / n, w * (i + 1) / n, i % 2 ? .02 : .05, i % 2 ? .06 : .09, 0, 2.46); break; }
+    case 'lamp': O('metal', w / 2, d / 2, w * .35, d * .35, 0, .03); O('metal', w / 2, d / 2, .012, .012, .03, 1.3); O('linen', w / 2, d / 2, w * .5, d * .5, 1.25, 1.6, 'glow'); break;
+    case 'pendant': O('metal', w / 2, d / 2, .05, .05, .77, .8); O('dark', w / 2, d / 2, .006, .006, .25, .77); O('linen', w / 2, d / 2, w * .5, d * .5, 0, .26); O('glow', w / 2, d / 2, w * .42, d * .42, -.004, .01); break;
+    case 'plant': { O('white', w / 2, d / 2, w * .3, d * .3, 0, .35, 'soil'); O('woodD', w / 2, d / 2, .018, .018, .35, .75); for (let i = 0; i < 14; i++) { const a = i * 2.4, k = .1 + (i * 7 % 5) * .03, y = .55 + i * .047; O(i % 3 ? 'leaf' : 'leaf2', w / 2 + Math.cos(a) * w * k, d / 2 + Math.sin(a) * d * k, w * .19, d * .19, y, y + .06); } break; }
+    case 'rug': B('fabric', 0, w, 0, d, .002, .012); B('linen', .12, w - .12, .12, d - .12, .012, .014); B('fabric', .17, w - .17, .17, d - .17, .014, .016); break;
+    case 'radiator': { const n = Math.max(3, Math.round(w / .08)); B('white', 0, w, .03, d - .03, .03, .47); for (let i = 0; i < n; i++) B('white', w * i / n + .008, w * (i + 1) / n - .008, .015, d, 0, .5); break; }
+    case 'ac': B('white', 0, w, 0, d, .05, .29); B('white', .01, w - .01, 0, d - .03, 0, .05); B('dark', .05, w - .05, d - .05, d - .028, .02, .045); B('metal', w * .82, w * .9, d, d + .002, .2, .215); break;
+    case 'camera': B('white', w * .2, w * .8, 0, .02, .02, .12); B('white', w * .4, w * .6, .02, d * .4, .05, .08); B('white', .01, w - .01, d * .3, d, .035, .125); B('dark', .02, w - .02, d, d + .004, .045, .115); break;
+    case 'column': B('wall', 0, w, 0, d, 0, dh, 'top'); break;
   }
-  if (h > .3) solids.push({ F, a: 0, b: w, ht: d / 2, vc: d / 2 });
+  if (h > .3 && z < 1.6) solids.push({ F, a: 0, b: w, ht: d / 2, vc: d / 2 });
 }
 
-export function buildFloor(f, R, roomMat, y0, under, objs = []) {
-  const g = new THREE.Group(), bag = new Bag(), H = f.height, solids = [];
+// материалы двух сторон стены: в какую комнату смотрит каждый её отрезок
+function sidesOf(F, R, tint) {
+  if (!R || !tint) return null; const n = Math.max(1, Math.round(F.l / .06)), e = F.t / 2 + R.cs * 1.6;
+  return [e, -e].map(v => { const L = []; for (let i = 0; i < n; i++) { const s = F.l * (i + .5) / n, id = R.at(F.x + F.ux * s - F.uy * v, F.y + F.uy * s + F.ux * v), m = id === -1 ? L.length ? L[L.length - 1][2] : 'wall' : tint(id), p = L[L.length - 1]; if (p && p[2] === m) p[1] = F.l * (i + 1) / n; else L.push([p ? p[1] : 0, F.l * (i + 1) / n, m]); } return L; });
+}
+export function buildWalls(f, R, y0, under, tint) {
+  const g = new THREE.Group(), bag = new Bag(), solids = [];
   for (const q of f.walls) {
-    const F = frameOf(q, f.mpp), ht = F.t / 2, H = q.low ? Math.min(1, f.height) : f.height;
+    const F = frameOf(q, f.mpp), ht = F.t / 2, H = wallH(q, f.height), sd = sidesOf(F, R, tint);
     const ops = q.ops.map(o => ({ ...o, a: Math.max(0, (o.s - o.len / 2) * f.mpp), b: Math.min(F.l, (o.s + o.len / 2) * f.mpp) })).filter(o => o.b - o.a > .05).sort((a, b) => a.a - b.a);
     if (under) bag.box('wall', F, 0, F.l, -ht, ht, -under, 0);
     let s = 0;
-    const solid = (a, b) => { if (b - a < .002) return; bag.box('wall', F, a, b, -ht, ht, 0, H, 'top'); bag.box('base', F, a, b, -ht - .012, ht + .012, 0, .08); solids.push({ F, a, b, ht }); };
+    const solid = (a, b) => { if (b - a < .002) return; bag.box('wall', F, a, b, -ht, ht, 0, H, 'top', sd); bag.box('base', F, a, b, -ht - .012, ht + .012, 0, .08); solids.push({ F, a, b, ht }); };
     for (const o of ops) {
       if (o.a < s) o.a = s; if (o.b <= o.a) continue;
       solid(s, o.a); s = o.b; const w = o.b - o.a;
       if (o.type === 'window') {
-        const sill = Math.min(o.sill ?? .9, H - .4), top = Math.min(H - .1, Math.max(sill + .3, o.top ?? 2.2));
-        bag.box('wall', F, o.a, o.b, -ht, ht, 0, sill); bag.box('wall', F, o.a, o.b, -ht, ht, top, H, 'top'); if (sill > .1) bag.box('base', F, o.a, o.b, -ht - .012, ht + .012, 0, .08);
+        const sill = Math.max(.02, Math.min(o.sill ?? .9, H - .4)), top = Math.min(H - .1, Math.max(sill + .3, o.top ?? 2.2));
+        bag.box('wall', F, o.a, o.b, -ht, ht, 0, sill, null, sd); bag.box('wall', F, o.a, o.b, -ht, ht, top, H, 'top', sd); if (sill > .1) bag.box('base', F, o.a, o.b, -ht - .012, ht + .012, 0, .08);
         bag.box('sill', F, o.a, o.b, -ht - .04, ht + .04, sill, sill + .03);
         const d = .03, k = .055, n = Math.max(1, Math.round(w / .9));
         bag.box('frame', F, o.a, o.b, -d, d, sill + .03, sill + .03 + k); bag.box('frame', F, o.a, o.b, -d, d, top - k, top);
         for (let i = 0; i <= n; i++) { const c = o.a + (w - k) * i / n; bag.box('frame', F, c, c + k, -d, d, sill + .03, top); }
         bag.box('glass', F, o.a, o.b, -.004, .004, sill + .03, top); solids.push({ F, a: o.a, b: o.b, ht });
       } else {
-        if (q.low) continue; const top = Math.min(H - .05, o.top ?? DOOR_H); bag.box('wall', F, o.a, o.b, -ht, ht, top, H, 'top');
+        if (H < 1.6) continue; const top = Math.min(H - .05, o.top ?? DOOR_H); bag.box('wall', F, o.a, o.b, -ht, ht, top, H, 'top', sd);
         if (o.type === 'door') {
           const k = .05, e = ht + .01; bag.box('frame', F, o.a, o.a + k, -e, e, 0, top); bag.box('frame', F, o.b - k, o.b, -e, e, 0, top); bag.box('frame', F, o.a, o.b, -e, e, top - k, top);
           const leaf = (hinge, len) => { // открытая створка
@@ -135,7 +165,16 @@ export function buildFloor(f, R, roomMat, y0, under, objs = []) {
     }
     solid(s, F.l);
   }
-  for (const o of objs) furnish(bag, o.type === 'sink' && objs.some(q => q.type === 'counter' && Math.abs(q.x - o.x) < (q.rot % 2 ? q.d : q.w) / 2 && Math.abs(q.y - o.y) < (q.rot % 2 ? q.w : q.d) / 2) ? { ...o, over: 1 } : o, f.mpp, H, solids);
+  bag.build(g, y0); return { g, solids };
+}
+export function buildObjs(f, y0, objs = f.objs || []) {
+  const g = new THREE.Group(), bag = new Bag(), solids = [];
+  for (const o of objs) furnish(bag, o.type === 'sink' && objs.some(q => q.type === 'counter' && Math.abs(q.x - o.x) < (Math.round(q.rot) % 2 ? q.d : q.w) / 2 && Math.abs(q.y - o.y) < (Math.round(q.rot) % 2 ? q.w : q.d) / 2) ? { ...o, over: 1 } : o, f.mpp, f.height, solids);
+  bag.build(g, y0); return { g, solids };
+}
+// f: этаж {walls, mpp, height, ...}; R: rooms(); roomMat(room)->имя материала; tint(id комнаты)->материал её стен
+export function buildFloor(f, R, roomMat, y0, under, objs = [], tint) {
+  const g = new THREE.Group(), bag = new Bag(), H = f.height, W = buildWalls(f, R, y0, under, tint), O = buildObjs(f, y0, objs); g.add(W.g, O.g); g.userData.parts = { walls: W, objs: O };
   // пол и потолок
   const ceil = new Bag(), up = [0, 1, 0], fq = (b, m, x0, z0, x1, z1, y) => b.quad(m, [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]], up, [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]);
   if (R) {
@@ -148,7 +187,6 @@ export function buildFloor(f, R, roomMat, y0, under, objs = []) {
     g.userData.closed = closed;
   }
   bag.build(g, y0); const c = new THREE.Group(); ceil.build(c, y0 - .002); c.name = 'ceiling'; g.add(c); g.userData.ceiling = c;
-  g.userData.solids = solids;
   return g;
 }
 
@@ -198,8 +236,19 @@ export class Viewer {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, top = 3; for (const f of this.floors) if (f.R) { x0 = Math.min(x0, f.R.x0 + f.off.x); x1 = Math.max(x1, f.R.x1 + f.off.x); z0 = Math.min(z0, f.R.y0 + f.off.z); z1 = Math.max(z1, f.R.y1 + f.off.z); top = Math.max(top, f.y + f.h); }
     if (x0 > x1) { x0 = z0 = -4; x1 = z1 = 4; } return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, top };
   }
+  solid() { const p = this.floors[this.cur]?.group.userData.parts; this.solids = p ? [...p.walls.solids, ...p.objs.solids] : []; }
+  // замена одной части этажа без перестройки остального
+  part(key, v) { const G = this.floors[this.cur].group, o = G.userData.parts[key]; o.g.traverse(q => q.geometry?.dispose()); G.remove(o.g); G.add(v.g); G.userData.parts[key] = v; this.solid(); this.dirty = 1; }
+  // рамка выделения и предмет «в руке»; box: {F, a, b, v0, v1, y0, y1}
+  mark(box, item, bad) {
+    const G = this.over ||= (() => { const g = new THREE.Group(); this.scene.add(g); return g; })(); G.traverse(o => { o.geometry?.dispose(); if (o.userData.own) o.material.dispose(); }); G.clear(); const f = this.floors[this.cur]; this.dirty = 1; if (!f) return; G.position.set(f.off.x, f.y, f.off.z);
+    if (item) G.add(item); if (!box) return; const { F, a, b, v0, v1, y0, y1 } = box, g = new THREE.BoxGeometry(b - a, y1 - y0, v1 - v0), col = bad ? '#d22b2b' : '#ff5a1f', M = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .16, depthTest: false })), L = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true })), s = (a + b) / 2, v = (v0 + v1) / 2;
+    for (const o of [M, L]) { o.userData.own = 1; o.renderOrder = 8; o.position.set(F.x + F.ux * s - F.uy * v, (y0 + y1) / 2, F.y + F.uy * s + F.ux * v); o.rotation.y = -Math.atan2(F.uy, F.ux); G.add(o); }
+  }
+  // луч из точки экрана в метрах текущего этажа
+  ray(x, y) { const b = this.canvas.getBoundingClientRect(), r = new THREE.Raycaster(), f = this.floors[this.cur], lk = document.pointerLockElement === this.canvas; this.cam.updateMatrixWorld(); r.setFromCamera(lk ? new THREE.Vector2() : new THREE.Vector2((x - b.left) / b.width * 2 - 1, 1 - (y - b.top) / b.height * 2), this.cam); const { origin: o, direction: d } = r.ray; return { o: [o.x - f.off.x, o.y - f.y, o.z - f.off.z], d: [d.x, d.y, d.z] }; }
   setFloor(i) {
-    this.cur = Math.max(0, Math.min(i, this.floors.length - 1)); const f = this.floors[this.cur]; this.solids = f ? f.group.userData.solids : []; this.labels.clear();
+    this.cur = Math.max(0, Math.min(i, this.floors.length - 1)); const f = this.floors[this.cur]; this.solid(); this.labels.clear();
     if (f?.R) for (const r of f.R.list) { if (r.area < 1.2) continue; const s = label(f.names(r), r.area, this.unit || 'm²'); s.position.set(r.x + f.off.x, f.y + .5, r.y + f.off.z); this.labels.add(s); }
     this.show();
   }
@@ -210,7 +259,7 @@ export class Viewer {
   }
   setMode(m) { this.mode = m; this.keys.clear(); this.stick.x = this.stick.y = 0; if (m !== 'walk' && document.pointerLockElement) document.exitPointerLock(); this.show(); if (m === 'orbit') this.frame(); }
   frame(top) {
-    const b = this.bounds(), asp = this.cam.aspect || 1, y = this.floors[this.cur]?.y || 0; let d = Math.max(b.d * 1.25, b.w / Math.min(asp, 1.7) * 1.1, 5) * 1.36 + 1.8 + y * 1.1; if (this.roomy) d *= 1.14;
+    const b = this.bounds(), asp = this.cam.aspect || 1, y = this.floors[this.cur]?.y || 0; let d = Math.max(b.d * 1.25, b.w / Math.min(asp, 1.7) * 1.1, 5) * 1.36 + 1.8 + y * 1.1; d *= this.roomy ? 1.14 : 1.1;
     this.orbit.target.set(b.cx, y * .5 + .4, b.cz); this.cam.position.set(b.cx + (top ? 0 : -d * .2), y + d * (top ? 1.05 : .98), b.cz + (top ? .01 : d * .46)); this.orbit.update(); this.dirty = 1;
   }
   place(x, z, yaw) { const f = this.floors[this.cur]; this.p.x = x; this.p.z = z; if (yaw != null) this.p.yaw = yaw; this.p.pitch = 0; if (f) this.collide(); this.dirty = 1; }
@@ -236,6 +285,15 @@ export class Viewer {
       this.orbit.update(); const d = this.cam.position.distanceTo(this.orbit.target); if (this.dirty) for (const s of this.labels.children) { const h = Math.max(.2, d * (this.cam.aspect < 1 ? .04 : .046)); s.scale.set(h * s.userData.asp, h, 1); }
     }
     if (this.dirty) { this.dirty = 0; this.r.render(this.scene, this.cam); }
+  }
+  // картинки каталога: каждый предмет рисуется отдельным маленьким рендером
+  async thumbs(list, W, H, put) {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), s = new THREE.Scene(), c = new THREE.PerspectiveCamera(28, W / H, .05, 60); r.setSize(W, H, false); r.toneMapping = THREE.NeutralToneMapping; s.add(new THREE.HemisphereLight('#fff', '#d9d5cf', 2.1)); const l = new THREE.DirectionalLight('#fff', 2.2); l.position.set(2, 4, 3); s.add(l);
+    for (const k of list) {
+      let g; if (k in OPS) { const o = OPS[k], w = o.w + .7; g = buildWalls({ mpp: 1, height: 2.6, walls: [{ x1: -w / 2, y1: 0, x2: w / 2, y2: 0, t: .16, ops: [{ ...o, len: o.w, s: w / 2, side: 1 }] }] }, null, 0, 0).g; } else { const t = ITEM[k]; g = buildObjs({ mpp: 1, height: 2.6 }, 0, [{ type: k, x: 0, y: 0, w: t.w, d: t.d, rot: 0 }]).g; }
+      s.add(g); const b = new THREE.Box3().setFromObject(g), q = b.getBoundingSphere(new THREE.Sphere()), d = q.radius / Math.sin(14 * Math.PI / 180) * .98 / Math.min(1, c.aspect); c.position.set(q.center.x + d * .42, q.center.y + d * .38, q.center.z + d * .82); c.lookAt(q.center); r.render(s, c); put(k, r.domElement); s.remove(g); g.traverse(o => o.geometry?.dispose()); await new Promise(r => setTimeout(r));
+    }
+    r.dispose(); r.forceContextLoss?.();
   }
   size() { const b = this.canvas.parentElement.getBoundingClientRect(); if (!b.width || !b.height) return; this.r.setPixelRatio(Math.min(devicePixelRatio, 2)); this.r.setSize(b.width, b.height, false); this.cam.aspect = b.width / b.height; this.cam.updateProjectionMatrix(); this.dirty = 1; }
   shot() { this.dirty = 1; this.tick(0); return new Promise(r => this.canvas.toBlob(r, 'image/png')); }
