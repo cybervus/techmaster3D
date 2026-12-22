@@ -294,6 +294,6 @@ new ResizeObserver(() => { if (mode === 'plan') draw(); else V?.size(); }).obser
 (async () => {
   try { await document.fonts?.load('600 40px "Golos Text"', 'Кухня'); } catch { }
   let ok = false; try { const s = await loadSaved(); if (s) { await unpack(s); ok = true; } } catch (e) { console.warn(e); }
-  if (!ok) demo(); setTool('select'); setMode('orbit'); $('busy').hidden = true;
+  if (!ok) demo(); setTool('select'); setMode('orbit'); if (mode === 'plan') fit(); $('busy').hidden = true;
 })();
 if (window.__test) window.__t = { P: () => P, V, setMode, recognize, demoPlan, grayOf, addFiles, F, skew, rotated, setTool, goFloor };
