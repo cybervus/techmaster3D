@@ -1,10 +1,10 @@
 // Мебель, сантехника и лестницы: замкнутые фигуры внутри комнат, тип - по размерам в метрах и внутреннему рисунку.
-import { components } from './recognize.js?v=8531b63b';
+import { components } from './recognize.js?v=49527d98';
 
 // r: результат recognize; R: rooms(); lines: textLines(); возвращает [{type, x, y, w, d, rot}] в пикселях плана.
 // w - ширина вдоль стены, d - глубина, rot - четверть оборота: 0 - спинка сверху, 1 - справа, 2 - снизу, 3 - слева.
 export function findObjects(r, R, lines, mpp, w, h) {
-  if (!R) return []; const px = m => m / mpp, F = r.fine.slice(), M = r.M;
+  if (!R) return []; const px = m => m / mpp, F = (r.all || r.fine).slice(), M = r.M;
   for (const l of lines) { const a = l.vert ? l.size : l.len, b = l.vert ? l.len : l.size; if (!l.s || l.c < 55 || !/[\p{L}\d]{2,}/u.test(l.s)) continue; for (let y = Math.max(0, Math.floor(l.y - b / 2 - 2)); y <= Math.min(h - 1, l.y + b / 2 + 2); y++) for (let x = Math.max(0, Math.floor(l.x - a / 2 - 2)); x <= Math.min(w - 1, l.x + a / 2 + 2); x++) F[y * w + x] = 0; }
   const G = new Uint8Array(w * h), room = new Int16Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, id = R.at((x + .5) * mpp, (y + .5) * mpp); room[i] = id > 0 ? id : 0; if (id > 0 && !M[i] && !F[i]) G[i] = 1; }

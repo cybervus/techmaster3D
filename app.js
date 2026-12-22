@@ -1,10 +1,10 @@
-import { toGray, skew, recognize, rooms, parseDXF } from './recognize.js?v=8531b63b';
-import { textLines, parse, scaleFrom } from './text.js?v=8531b63b';
-import { findObjects } from './objects.js?v=8531b63b';
-import { demoPlan, DEMO_ROOMS } from './demo.js?v=8531b63b';
+import { toGray, skew, recognize, rooms, parseDXF } from './recognize.js?v=49527d98';
+import { textLines, parse, scaleFrom } from './text.js?v=49527d98';
+import { findObjects } from './objects.js?v=49527d98';
+import { demoPlan, DEMO_ROOMS } from './demo.js?v=49527d98';
 import * as THREE from 'three';
-import { Viewer, buildFloor } from './scene.js?v=8531b63b';
-import { t, setLang, getLang, apply } from './i18n.js?v=8531b63b';
+import { Viewer, buildFloor } from './scene.js?v=49527d98';
+import { t, setLang, getLang, apply } from './i18n.js?v=49527d98';
 
 const $ = i => document.getElementById(i), num = (v, d = 2) => (+v).toFixed(d).replace('.', ',');
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
@@ -27,11 +27,28 @@ const grayOf = c => toGray(c.getContext('2d', { willReadFrequently: true }).getI
 const loadImg = url => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = url; });
 const script = src => new Promise((r, j) => document.head.append(el('script', { src, onload: r, onerror: () => j(Object.assign(new Error(src), { user: t('ePdf') })) })));
 
+// ---- слои чертежа (PDF из AutoCAD и DXF): по названию понятно, где стены, окна и колонны ----
+const LAYER = {
+  wall: /d[iu]v[ae]r|duvar|wall|стен|перегород|кладк|кирпич|muro|parti/i, win: /pen[cç][eə]r|window|wind|окн|глаз|glaz|finest|vitr|витраж/i,
+  col: /k[oa]l+on|column|колон|пилон|ж\/?б|s-cols|beton|sutun/i, door: /kap[ıi](?!t)|qap[ıi](?!t)|door|двер|porta/i
+};
+const layerKind = n => { if (/hatch|штрих|tarama|text|текст|dim|размер|axe|axis|ось|оси|piskolon|sukolon|radyat|elektr|t-/i.test(n)) return null; for (const k in LAYER) if (LAYER[k].test(n)) return k; return null; };
+const bin = (c, thr = 200) => { const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data, o = new Uint8Array(c.width * c.height); for (let i = 0, p = 0; i < o.length; i++, p += 4) o[i] = Math.min(d[p], d[p + 1], d[p + 2]) < thr ? 1 : 0; return o; };
+const bboxOf = (m, w, h) => { let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return x1 > x0 ? { x0, x1, y0, y1 } : null; };
+async function pdfLayers(d, p) { // {c, layers, view} или null
+  const oc = await d.getOptionalContentConfig(), G = oc.getGroups(); if (!G) return null; const by = {}; for (const id in G) { const k = layerKind(G[id].name || ''); if (k && oc.isVisible(G[id])) (by[k] ||= []).push(id); } if (!by.wall) return null;
+  const draw = async (vp, w, h, ids) => { const cfg = await d.getOptionalContentConfig(); if (ids) for (const id in G) cfg.setVisibility(id, ids.includes(id)); const [c, g] = canvasOf(w, h); await p.render({ canvasContext: g, viewport: vp, optionalContentConfigPromise: Promise.resolve(cfg) }).promise; return c; };
+  const v0 = p.getViewport({ scale: 1 }), k0 = 900 / Math.max(v0.width, v0.height), vs = p.getViewport({ scale: k0 }), none = bin(await draw(vs, vs.width, vs.height, [])), all = await draw(vs, vs.width, vs.height, [...by.wall, ...(by.col || []), ...(by.win || [])]), m = bin(all); let n = 0; for (let i = 0; i < m.length; i++) { if (none[i]) m[i] = 0; n += m[i]; }
+  const b = n > 300 && bboxOf(m, all.width, all.height); if (!b) return null; const bw = b.x1 - b.x0, bh = b.y1 - b.y0; if (bw < 60 || bh < 60) return null; const px = bw * .09 + 6, py = bh * .09 + 6, X0 = Math.max(0, b.x0 - px), Y0 = Math.max(0, b.y0 - py), X1 = Math.min(all.width, b.x1 + px), Y1 = Math.min(all.height, b.y1 + py);
+  const s = Math.min(2300 / Math.max(X1 - X0, Y1 - Y0), 12), vp = p.getViewport({ scale: k0 * s, offsetX: -X0 * s, offsetY: -Y0 * s }), w = Math.round((X1 - X0) * s), h = Math.round((Y1 - Y0) * s), base = bin(await draw(vp, w, h, [])), layers = {};
+  for (const k in by) { const q = bin(await draw(vp, w, h, by[k])); for (let i = 0; i < q.length; i++) if (base[i]) q[i] = 0; layers[k] = q; }
+  return { c: await draw(vp, w, h, null), layers, vp };
+}
 async function pdfPages(buf) {
   const base = 'vendor/pdf/';
   if (!window.pdfjsLib) { await script(base + 'pdf.min.js'); await script(base + 'pdf.worker.min.js'); }
   const d = await pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise, out = [];
-  for (let i = 1; i <= Math.min(d.numPages, 12); i++) { const p = await d.getPage(i), v = p.getViewport({ scale: 1 }), k = 1900 / Math.max(v.width, v.height), vp = p.getViewport({ scale: k }), [c, g] = canvasOf(vp.width, vp.height); await p.render({ canvasContext: g, viewport: vp }).promise; let tx = []; try { tx = pdfText(await p.getTextContent(), vp); } catch (e) { console.warn(e); } out.push({ c, texts: tx }); }
+  for (let i = 1; i <= Math.min(d.numPages, 12); i++) { const p = await d.getPage(i); let L = null; try { L = await pdfLayers(d, p); } catch (e) { console.warn('layers', e); } if (L) { let tx = []; try { tx = pdfText(await p.getTextContent(), L.vp).filter(q => q.x > 0 && q.y > 0 && q.x < L.c.width && q.y < L.c.height); } catch (e) { console.warn(e); } out.push({ c: L.c, layers: L.layers, texts: tx }); continue; } const v = p.getViewport({ scale: 1 }), k = 1900 / Math.max(v.width, v.height), vp = p.getViewport({ scale: k }), [c, g] = canvasOf(vp.width, vp.height); await p.render({ canvasContext: g, viewport: vp }).promise; let tx = []; try { tx = pdfText(await p.getTextContent(), vp); } catch (e) { console.warn(e); } out.push({ c, texts: tx }); }
   return out;
 }
 // надписи из PDF точнее любого распознавания: собираем куски в строки
@@ -45,7 +62,9 @@ function dxfCanvas(D, layers) {
   let x0 = 1e18, x1 = -1e18, y0 = 1e18, y1 = -1e18; for (const l of L) for (const [x, y] of l.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const m = Math.max(x1 - x0, y1 - y0) || 1, u = D.unit || (m > 2000 ? .001 : m > 200 ? .01 : 1), k = 1760 / m, [c, g] = canvasOf((x1 - x0) * k + 80, (y1 - y0) * k + 80);
   g.lineWidth = 2; g.strokeStyle = '#000'; g.beginPath(); for (const l of L) l.pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](40 + (x - x0) * k, 40 + (y1 - y) * k)); g.stroke();
-  return { c, mpp: u / k, texts: D.texts.map(q => ({ s: q.s, c: 99, vert: false, x: 40 + (q.x - x0) * k, y: 40 + (y1 - q.y) * k, len: q.len * k, size: q.size * k })) };
+  // слои по названиям: отдельные маски стен, окон, колонн и дверей
+  const masks = {}; if (L.some(l => layerKind(l.layer) === 'wall')) for (const kd of ['wall', 'win', 'col', 'door']) { const M = L.filter(l => layerKind(l.layer) === kd); if (!M.length) continue; const [q, z] = canvasOf(c.width, c.height); z.lineWidth = 1.6; z.beginPath(); for (const l of M) l.pts.forEach(([x, y], i) => z[i ? 'lineTo' : 'moveTo'](40 + (x - x0) * k, 40 + (y1 - y) * k)); z.stroke(); masks[kd] = bin(q); }
+  return { c, layers: masks.wall ? masks : null, mpp: u / k, texts: D.texts.map(q => ({ s: q.s, c: 99, vert: false, x: 40 + (q.x - x0) * k, y: 40 + (y1 - q.y) * k, len: q.len * k, size: q.size * k })) };
 }
 async function readFile(file) {
   const n = file.name.toLowerCase();
@@ -62,13 +81,13 @@ async function readFile(file) {
   return [{ c: normalize(i, i.naturalWidth || 1600, i.naturalHeight || 1200) }];
 }
 function makeFloor(c, o = {}) {
-  let g = grayOf(c); let texts = o.texts || []; if (!o.mpp) { const a = skew(g, c.width, c.height); if (a) { c = rotated(c, -a); g = grayOf(c); texts = []; } }
+  let g = grayOf(c); let texts = o.texts || []; if (!o.mpp && !o.layers) { const a = skew(g, c.width, c.height); if (a) { c = rotated(c, -a); g = grayOf(c); texts = []; } }
   const f = { id: Date.now() + uid++, name: '', height: 2.8, dx: 0, dz: 0, w: c.width, h: c.height, style: 'auto', sens: 1, thr: 0, region: null, walls: [], meta: [], objs: [], fileMpp: o.mpp || 0 };
-  hidden(f, '_c', c); hidden(f, '_g', g); if (o.dxf) hidden(f, '_dxf', o.dxf); hidden(f, '_tx', texts.length > 5 ? texts : null); analyze(f); return f;
+  hidden(f, '_c', c); hidden(f, '_g', g); if (o.dxf) hidden(f, '_dxf', o.dxf); hidden(f, '_tx', texts.length > 5 ? texts : null); if (o.layers) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, m = new Uint8Array(c.width * c.height); for (let i = 0, p = 0; i < m.length; i++, p += 4) m[i] = Math.max(d[p], d[p + 1], d[p + 2]) - Math.min(d[p], d[p + 1], d[p + 2]) > 34 ? 1 : 0; o.layers.color = m; } hidden(f, '_lay', o.layers || null); analyze(f); return f;
 }
 function hidden(f, k, v) { Object.defineProperty(f, k, { value: v, enumerable: false, configurable: true, writable: true }); }
 function analyze(f) {
-  const r = recognize(f._g, f.w, f.h, { style: f.style, sens: f.sens, thr: f.thr || 0, region: f.region, mpp: f.fileMpp || (f.userScale ? f.mpp : 0) });
+  const r = recognize(f._g, f.w, f.h, { lay: f._lay && f.style === 'auto' ? f._lay : null, style: f.style, sens: f.sens, thr: f.thr || 0, region: f.region, mpp: f.fileMpp || (f.userScale ? f.mpp : 0) });
   f.walls = r.walls.map(q => ({ ...q, id: uid++, ops: q.ops.map(o => ({ ...o, id: uid++ })) })); f.autoThr = r.thr; f.found = r.style; hidden(f, '_r', r); f.objs = []; f.read = null; f.meta = f.meta.filter(m => !m.auto); if (!f.userScale) { f.mpp = r.mpp; f.by = r.by; } touch(f);
 }
 // Второй этап, в фоне: надписи и размеры, точный масштаб, названия комнат, мебель.
@@ -81,8 +100,9 @@ function known(s) {
   return best && tail ? `${best} ${tail}` : best;
 }
 async function readTexts(f, r, alive) {
-  if (f._tx) return f._tx.map(q => ({ ...q, p: parse(q.s) }));
-  const L = textLines(f._g, r.fine, r.M, f.w, f.h); if (!L.length || !OCR) return []; const W = await ocr(), out = [], cv2 = el('canvas');
+  const both = L => L.flatMap(q => { const m = q.p && /pair|area/.test(q.p.k) && q.s.match(/^\s*(\p{L}[\p{L} .\-]{2,}?)[\s,:-]*\d/u); return m ? [q, { ...q, c: 90, p: { k: 'name', s: m[1].trim() } }] : [q]; }); // «гардероб 28 м2» - и название, и площадь
+  if (f._tx) return both(f._tx.map(q => ({ ...q, p: parse(q.s) })));
+  const L = textLines(f._g, r.all || r.fine, r.M, f.w, f.h); if (!L.length || !OCR) return []; const W = await ocr(), out = [], cv2 = el('canvas');
   const pic = im => { cv2.width = im.w; cv2.height = im.h; const g = cv2.getContext('2d'), d = g.createImageData(im.w, im.h); for (let i = 0; i < im.g.length; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = im.g[i]; d.data[i * 4 + 3] = 255; } g.putImageData(d, 0, 0); return cv2; };
   const words = []; for (const l of L) { if (!alive()) return null; const { data } = await W.eng.recognize(pic(l.img)), s = data.text.trim(), p = s && data.confidence > 30 ? parse(s) : null, q = { ...l, s, c: data.confidence, p }; if (l.vert && (!p || p.k !== 'num')) continue; if (p && p.k !== 'name') out.push(q); else if (!l.vert && l.n > 2 && !/\d{3}/.test(s)) words.push(q); else if (s) out.push(q); }
   if (words.length) { // язык надписей: читаем на трёх, берём тот, что увереннее на всём листе
@@ -91,17 +111,17 @@ async function readTexts(f, r, alive) {
     const score = l => R[l].reduce((a, r) => a + r.c * (known(r.s) ? 1.6 : 1), 0), best = ['eng', 'aze', 'rus'].sort((a, b) => score(b) - score(a))[0];
     words.forEach((q, i) => { let r = R[best][i]; for (const l in R) if (known(R[l][i].s) && !known(r.s)) r = R[l][i]; const k = known(r.s); q.s = k || r.s; q.c = k ? Math.max(90, r.c) : r.c; q.p = k ? { k: 'name', s: k } : parse(q.s); out.push(q); });
   }
-  return out.map(({ img, ...q }) => q);
+  return both(out.map(({ img, ...q }) => q));
 }
 async function enrich(f) {
   const r = f._r; if (!r || !f.walls.length) return; const alive = () => f._r === r && P.floors.includes(f); hidden(f, '_busy', true); panel();
   try {
     let T = []; try { T = await readTexts(f, r, alive); } catch (e) { console.warn('ocr', e); } if (!alive()) return; T ||= [];
-    const R0 = rooms(r.walls, r.mpp); let mpp = r.mpp; const exact = f.fileMpp && !(f._dxf && !f._dxf.D.unit), sc = R0 && scaleFrom(T, R0, r.mpp, r.fine, f.w, f.h, r.walls.flatMap(q => q.ops).filter(o => o.arc).length > 2);
+    const R0 = rooms(r.walls, r.mpp); let mpp = r.mpp; const exact = f.fileMpp && !(f._dxf && !f._dxf.D.unit), sc = R0 && scaleFrom(T, R0, r.mpp, r.all || r.fine, f.w, f.h, r.walls.flatMap(q => q.ops).filter(o => o.arc).length > 2);
     if (sc && !exact) mpp = sc.mpp; if (!f.userScale && mpp !== f.mpp) { f.mpp = mpp; f.by = 'text'; touch(f); } else if (sc && !exact && !f.userScale) f.by = 'text';
     const R = rooms(r.walls, mpp), names = {}, NO = /floor|area|approx|scale|этаж|площад|масштаб|м[əe]rt[əe]b[əe]|sah[əe]|miqyas|total|plan\b|план\b/i;
     if (R) {
-      for (const q of T.filter(q => q.p?.k === 'name' && (q.c > 72 || known(q.s) || (q.c > 58 && q.p.s.length > 5)) && !NO.test(q.s) && new Set(q.p.s.toLowerCase()).size > 2).sort((a, b) => a.y - b.y)) { const id = R.at(q.x * mpp, q.y * mpp); if (id > 0) (names[id] ||= []).push(q); }
+      for (const q of T.filter(q => q.p?.k === 'name' && (q.c > 72 || known(q.s) || (q.c > 58 && q.p.s.length > 5)) && !NO.test(q.p.s) && (new Set(q.p.s.toLowerCase()).size > 2 || q.p.s.length < 5)).sort((a, b) => a.y - b.y)) { const id = R.at(q.x * mpp, q.y * mpp); if (id > 0) (names[id] ||= []).push(q); }
       R.names = {}; for (const id in names) { const L = names[id], pow = q => q.size * q.c * (known(q.s) ? 1.3 : 1) * (T.some(z => z.p && /pair|area/.test(z.p.k) && Math.abs(z.x - q.x) < q.len && z.y - q.y > 0 && z.y - q.y < q.size * 4) ? 1.6 : 1), a = L.sort((p, q) => pow(q) - pow(p))[0], near = L.filter(q => q === a || (Math.abs(q.y - a.y) < a.size * 2.2 && Math.abs(q.x - a.x) < Math.max(a.len, q.len) * .6 && Math.abs(q.size - a.size) < a.size * .4)).sort((p, q) => p.y - q.y).slice(0, 2); const s = near.map(q => q.p.s).join(' '); R.names[id] = s; if (!f.meta.some(m => f._R.at(m.x * f.mpp, m.y * f.mpp) === f._R.at(a.x * f.mpp, a.y * f.mpp))) f.meta.push({ x: a.x, y: a.y, name: s.length > 40 ? s.slice(0, 40) : s === s.toUpperCase() && s.length > 3 ? s[0] + s.slice(1).toLocaleLowerCase(/[əığ]/i.test(s) ? 'az' : undefined) : s, auto: 1 }); }
       if (!f.objs.length) f.objs = findObjects(r, R, T, mpp, f.w, f.h).map(o => ({ ...o, id: uid++ }));
     }
@@ -124,13 +144,14 @@ async function addFiles(file, asNew) {
 function align(f) { const a = P.floors[0]._R, b = f._R; if (a && b && f !== P.floors[0]) { f.dx = +((a.x0 + a.x1 - b.x0 - b.x1) / 2).toFixed(2); f.dz = +((a.y0 + a.y1 - b.y0 - b.y1) / 2).toFixed(2); } }
 
 // ---- помещения и пересчёт ----
-function touch(f) { hidden(f, '_R', rooms(f.walls, f.mpp)); stale = true; }
+function touch(f) { const R = rooms(f.walls, f.mpp); if (R) { R.low = new Set(); for (const q of f.walls) if (q.low) { const L = len(q) || 1, a = -(q.y2 - q.y1) / L, b = (q.x2 - q.x1) / L, d = q.t / 2 + .3 / f.mpp; for (const s of [d, -d]) { const id = R.at(((q.x1 + q.x2) / 2 + a * s) * f.mpp, ((q.y1 + q.y2) / 2 + b * s) * f.mpp); if (id > 0) R.low.add(id); } } } hidden(f, '_R', R); stale = true; }
 const metaOf = (f, r) => f.meta.find(m => f._R.at(m.x * f.mpp, m.y * f.mpp) === r.id);
 const roomName = m => m?.name || (m?.demo != null ? t('demo')[m.demo] : '');
 const floorName = (f, i = P.floors.indexOf(f)) => f.name || `${t('floor')} ${i + 1}`;
-const nameOf = f => r => roomName(metaOf(f, r)) || `${t('room')} ${r.id}`, TILE = /bath|shower|wc|toilet|kitch|sanuz|vanna|hamam|tualet|m[əe]tb[əe]x|санузел|ванн|туал|душ|кухн|с\/у/i, matOf = f => r => { const m = metaOf(f, r), n = m && roomName(m); return m?.mat || (n ? TILE.test(n) || r.area < 3 ? 'tile' : 'wood' : r.area < 6.5 ? 'tile' : 'wood'); };
+const nameOf = f => r => roomName(metaOf(f, r)) || (f._R.low?.has(r.id) ? t('terrace') : `${t('room')} ${r.id}`), OUT = /terr?as|terrace|balcon|balkon|eyvan|veranda|террас|балкон|веранд/i, TILE = /bath|shower|wc|toilet|kitch|sanuz|vanna|hamam|tualet|m[əe]tb[əe]x|санузел|ванн|туал|душ|кухн|с\/у/i, matOf = f => r => { const m = metaOf(f, r), n = m && roomName(m); return m?.mat || (f._R.low?.has(r.id) || (n && OUT.test(n)) ? 'stone' : n ? TILE.test(n) || r.area < 3 ? 'tile' : 'wood' : r.area < 6.5 ? 'tile' : 'wood'); };
 function build() {
   if (!stale || !V) return; stale = false; let y = 0; const list = P.floors.map(f => {
+    if (f._R) f._R.sky = new Set(f._R.list.filter(r => f._R.low?.has(r.id) || OUT.test(roomName(metaOf(f, r)))).map(r => r.id));
     const group = buildFloor(f, f._R, matOf(f), y, y ? .25 : 0, P.noObjs ? [] : f.objs || []), o = { group, y, h: f.height, R: f._R, names: nameOf(f), off: { x: f.dx, z: f.dz } };
     if (P.under) { const tx = new THREE.CanvasTexture(f._c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(f.w * f.mpp, f.h * f.mpp), new THREE.MeshBasicMaterial({ map: tx, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.rotation.x = -Math.PI / 2; m.position.set(f.w * f.mpp / 2, y + .006, f.h * f.mpp / 2); group.add(m); }
     y += f.height + .25; return o;
@@ -226,7 +247,7 @@ function paint() {
   g.shadowColor = '#0004'; g.shadowBlur = 16; g.fillStyle = '#fff'; g.fillRect(0, 0, f.w, f.h); g.shadowBlur = 0; g.globalAlpha = .5; g.drawImage(f._c, 0, 0); g.globalAlpha = 1;
   const R = f._R; if (sel?.r && R) { g.fillStyle = '#ff5a1f33'; const cs = R.cs / f.mpp; for (let j = 0; j < R.h; j++) for (let i = 0; i < R.w; i++) if (R.g[j * R.w + i] === sel.r) { let e = i; while (R.g[j * R.w + e] === sel.r) e++; g.fillRect(R.ox / f.mpp + i * cs, R.oy / f.mpp + j * cs, (e - i) * cs, cs * 1.02); i = e; } }
   for (const q of f.walls) {
-    const L = len(q), on = sel?.w === q.id; g.save(); g.translate(q.x1, q.y1); g.rotate(Math.atan2(q.y2 - q.y1, q.x2 - q.x1)); g.fillStyle = on && !sel.o ? '#ff5a1f' : '#17181ae0'; let s = 0; const T = Math.max(q.t, 2 / k);
+    const L = len(q), on = sel?.w === q.id; g.save(); g.translate(q.x1, q.y1); g.rotate(Math.atan2(q.y2 - q.y1, q.x2 - q.x1)); g.fillStyle = on && !sel.o ? '#ff5a1f' : q.low ? '#5b5e62c0' : '#17181ae0'; let s = 0; const T = Math.max(q.t, 2 / k);
     for (const o of [...q.ops].sort((a, b) => a.s - b.s)) { const a = o.s - o.len / 2; if (a > s) g.fillRect(s, -T / 2, a - s, T); s = Math.max(s, a + o.len); } if (L > s) g.fillRect(s, -T / 2, L - s, T);
     for (const o of q.ops) {
       const a = o.s - o.len / 2, c = on && sel.o === o.id ? '#ff5a1f' : COL[o.type]; g.fillStyle = c + '44'; g.fillRect(a, -T / 2, o.len, T); g.strokeStyle = c; g.lineWidth = 2.2 / k; g.strokeRect(a, -T / 2, o.len, T);
@@ -290,10 +311,10 @@ function closePanel() { open = false; sel = null; if (scaleLine || tool === 'sca
 $('close').onclick = closePanel; $('gear').onclick = () => { const o = !$('sSet').hidden && !$('side').hidden; if (tool !== 'select') setTool('select'); sel = null; scaleLine = null; open = !o; draw(); panel(); };
 function goFloor(i) { const w = V && { ...V.p }; P.cur = i; sel = null; scaleLine = null; if (mode === 'plan') fit(); else { build(); V?.setFloor(i); if (mode === 'walk') { V.place(w.x, w.z); mini(); } else V.frame(); } panel(); save(); }
 const rebuild = () => { stale = true; if (mode !== 'plan') build(); };
-const rerun = () => busy(t('finding'), async () => { const f = F(); if (f._relayer) { const d = dxfCanvas(f._dxf.D, f._dxf.on); hidden(f, '_c', d.c); hidden(f, '_g', grayOf(d.c)); f.w = d.c.width; f.h = d.c.height; f.fileMpp = d.mpp; if (!f.userScale) f.mpp = d.mpp; hidden(f, '_url', null); f._relayer = 0; } sel = null; analyze(f); changed(false); if (!f.walls.length) toast(t('eNone2')); else setTimeout(() => enrich(f)); });
+const rerun = () => busy(t('finding'), async () => { const f = F(); if (f._relayer) { const d = dxfCanvas(f._dxf.D, f._dxf.on); hidden(f, '_c', d.c); hidden(f, '_g', grayOf(d.c)); hidden(f, '_lay', d.layers); f.w = d.c.width; f.h = d.c.height; f.fileMpp = d.mpp; if (!f.userScale) f.mpp = d.mpp; hidden(f, '_url', null); f._relayer = 0; } sel = null; analyze(f); changed(false); if (!f.walls.length) toast(t('eNone2')); else setTimeout(() => enrich(f)); });
 $('again').onclick = () => { snap(); rerun(); }; $('reg').onclick = () => setTool('region');
 $('style').onchange = e => { snap(); F().style = e.target.value; rerun(); }; $('sens').onchange = e => { snap(); F().sens = +e.target.value; rerun(); }; $('thr').onchange = e => { snap(); F().thr = +e.target.value; rerun(); };
-$('rot').onclick = () => busy(t('rotating'), async () => { const f = F(), c = rotated(f._c, 90), H = f.h; hidden(f, '_c', c); hidden(f, '_g', grayOf(c)); hidden(f, '_url', null); f.w = c.width; f.h = c.height; f.walls.forEach(q => [q.x1, q.y1, q.x2, q.y2] = [H - q.y1, q.x1, H - q.y2, q.x2]); f.meta.forEach(m => [m.x, m.y] = [H - m.y, m.x]); (f.objs || []).forEach(o => { [o.x, o.y] = [H - o.y, o.x]; o.rot = (o.rot + 1) % 4; }); hidden(f, '_r', null); hidden(f, '_tx', null); if (f.region) f.region = { x: H - f.region.y - f.region.h, y: f.region.x, w: f.region.h, h: f.region.w }; hist = []; fut = []; sel = null; scaleLine = null; touch(f); align(f); fit(); changed(false); });
+$('rot').onclick = () => busy(t('rotating'), async () => { const f = F(), c = rotated(f._c, 90), H = f.h; hidden(f, '_c', c); hidden(f, '_g', grayOf(c)); hidden(f, '_url', null); f.w = c.width; f.h = c.height; f.walls.forEach(q => [q.x1, q.y1, q.x2, q.y2] = [H - q.y1, q.x1, H - q.y2, q.x2]); f.meta.forEach(m => [m.x, m.y] = [H - m.y, m.x]); (f.objs || []).forEach(o => { [o.x, o.y] = [H - o.y, o.x]; o.rot = (o.rot + 1) % 4; }); hidden(f, '_r', null); hidden(f, '_tx', null); hidden(f, '_lay', null); if (f.region) f.region = { x: H - f.region.y - f.region.h, y: f.region.x, w: f.region.h, h: f.region.w }; hist = []; fut = []; sel = null; scaleLine = null; touch(f); align(f); fit(); changed(false); });
 $('scGo').onclick = () => setTool(tool === 'scale' ? 'select' : 'scale'); $('scV').onkeydown = e => { if (e.key === 'Enter') $('scOk').click(); };
 $('scOk').onclick = () => { const v = parseFloat($('scV').value), f = F(); if (!(v > 0) || !scaleLine) return; snap(); f.mpp = v / Math.hypot(scaleLine[2] - scaleLine[0], scaleLine[3] - scaleLine[1]); f.userScale = true; scaleLine = null; touch(f); align(f); setTool('select'); changed(false); toast(t('scaled')); };
 $('fName').onchange = e => { const f = F(), v = e.target.value.trim(); f.name = v === `${t('floor')} ${P.cur + 1}` ? '' : v; changed(false); }; for (const [i, k, a] of [['fH', 'height', 2], ['fX', 'dx', -1e3], ['fZ', 'dz', -1e3]]) $(i).onchange = e => { const v = parseFloat(e.target.value); if (v >= a) { F()[k] = v; rebuild(); save(); } };

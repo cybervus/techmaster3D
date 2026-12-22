@@ -1,5 +1,5 @@
 // Надписи на плане: подготовка картинки для чтения текста, разбор размеров и площадей, масштаб по ним.
-import { components } from './recognize.js?v=8531b63b';
+import { components } from './recognize.js?v=49527d98';
 
 // Находит строки надписей и вырезает каждую отдельно: стены, мебель и линии в вырезку не попадают.
 // Строка: {vert, x, y, len, size, img: {g, w, h}} - центр, длина и высота в пикселях плана.
@@ -43,6 +43,7 @@ export function parse(raw) {
   if ((m = s.match(/^(\d{1,3})\s*(?:m|м)$/i)) && +m[1] > 1 && +m[1] < 300) return { k: 'area', a: +m[1], weak: 1 };
   if ((m = s.match(/^S?\s*[=:]?\s*(\d{1,3}[.,]\d{1,2})$/))) return { k: 'num', v: val(m[1]), dec: 1 };
   if ((m = s.match(new RegExp(`^[^\\p{L}\\d]*${N}\\s*(mm|мм|cm|sm|см|m|м)?[^\\p{L}\\d]*$`, 'iu')))) { const v = metres(m[1], m[2]); return v ? { k: 'num', v, dec: /[.,]/.test(m[1]) ? 1 : 0 } : null; }
+  if (/^(w\.?\s?c\.?|с\/у)\s*\d?$/i.test(s)) return { k: 'name', s };
   const words = s.match(/\p{L}{3,}/gu); if (words && !/\d{3}/.test(s) && s.length < 32 && words.join('').length > s.length * .6) return { k: 'name', s: s.replace(/^[^\p{L}]+|[^\p{L}\d.)]+$/gu, '') };
   return null;
 }

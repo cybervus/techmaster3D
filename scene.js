@@ -104,7 +104,7 @@ function furnish(bag, o, m, H, solids) {
 export function buildFloor(f, R, roomMat, y0, under, objs = []) {
   const g = new THREE.Group(), bag = new Bag(), H = f.height, solids = [];
   for (const q of f.walls) {
-    const F = frameOf(q, f.mpp), ht = F.t / 2;
+    const F = frameOf(q, f.mpp), ht = F.t / 2, H = q.low ? Math.min(1, f.height) : f.height;
     const ops = q.ops.map(o => ({ ...o, a: Math.max(0, (o.s - o.len / 2) * f.mpp), b: Math.min(F.l, (o.s + o.len / 2) * f.mpp) })).filter(o => o.b - o.a > .05).sort((a, b) => a.a - b.a);
     if (under) bag.box('wall', F, 0, F.l, -ht, ht, -under, 0);
     let s = 0;
@@ -121,7 +121,7 @@ export function buildFloor(f, R, roomMat, y0, under, objs = []) {
         for (let i = 0; i <= n; i++) { const c = o.a + (w - k) * i / n; bag.box('frame', F, c, c + k, -d, d, sill + .03, top); }
         bag.box('glass', F, o.a, o.b, -.004, .004, sill + .03, top); solids.push({ F, a: o.a, b: o.b, ht });
       } else {
-        const top = Math.min(H - .05, o.top ?? DOOR_H); bag.box('wall', F, o.a, o.b, -ht, ht, top, H, 'top');
+        if (q.low) continue; const top = Math.min(H - .05, o.top ?? DOOR_H); bag.box('wall', F, o.a, o.b, -ht, ht, top, H, 'top');
         if (o.type === 'door') {
           const k = .05, e = ht + .01; bag.box('frame', F, o.a, o.a + k, -e, e, 0, top); bag.box('frame', F, o.b - k, o.b, -e, e, 0, top); bag.box('frame', F, o.a, o.b, -e, e, top - k, top);
           const leaf = (hinge, len) => { // открытая створка
@@ -143,7 +143,7 @@ export function buildFloor(f, R, roomMat, y0, under, objs = []) {
     const area = R.list.reduce((s, r) => s + r.area, 0), closed = area > .2 * (R.x1 - R.x0) * (R.y1 - R.y0);
     if (closed) {
       rects(R, p => { const v = R.g[p]; if (v > 0) return names[v] || 0; if (v !== -1) return 0; for (const d of [1, -1, R.w, -R.w]) if (R.g[p + d] > 0) return names[R.g[p + d]]; return 'stone'; }, (k, ...a) => fq(bag, k, ...a, 0));
-      rects(R, p => R.g[p] !== -2 ? 1 : 0, (k, ...a) => { fq(ceil, 'ceil', ...a, H); fq(ceil, 'ceil', ...a, H + .12); }); // второй слой не пропускает солнце на стыке
+      rects(R, p => R.g[p] !== -2 && !R.sky?.has(R.g[p]) ? 1 : 0, (k, ...a) => { fq(ceil, 'ceil', ...a, H); fq(ceil, 'ceil', ...a, H + .12); }); // второй слой не пропускает солнце на стыке
     } else { fq(bag, 'stone', R.x0, R.y0, R.x1, R.y1, 0); fq(ceil, 'ceil', R.x0, R.y0, R.x1, R.y1, H); }
     g.userData.closed = closed;
   }
