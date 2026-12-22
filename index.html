@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>3D-макет из чертежа</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="vendor/font/font.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1b1d);--ink:light-dark(#141517,#f1f1ee);--mut:light-dark(#5f6368,#a5a9ad);--line:light-dark(#d5d7d8,#3a3c3f);--soft:light-dark(#eef0f0,#292b2e);--table:light-dark(#c9cfd1,#101112);--acc:#ff5a1f;--accink:#170700}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Golos Text",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button,.btn{min-height:44px;padding:0 14px;border:0;border-radius:8px;background:var(--soft);cursor:pointer;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover{filter:brightness(.95)}button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.go{background:var(--acc);color:var(--accink);font-weight:600}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;align-items:center;gap:8px 14px;padding:8px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:18px;margin:0;font-weight:700;line-height:1.1}
+.seg{display:flex;background:var(--soft);border-radius:8px}.seg button{background:none}.seg button[aria-selected=true]{background:var(--ink)}
+.fl{display:flex;gap:4px;overflow-x:auto}.fl button{flex:none}
+header .sp{flex:1}
+#menu{position:absolute;right:16px;top:60px;z-index:20;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;box-shadow:0 10px 30px #0004}#menu button{justify-content:flex-start;background:none}#menu button:hover{background:var(--soft)}
+@media(max-width:820px){header{padding:6px 10px;gap:6px}h1{display:none}header button{padding:0 11px}#menu{right:10px;top:54px}.seg{flex:1 1 66%}.seg button{flex:1 1 auto}header .sp{display:none}#more{order:1;flex:1}.fl{order:2;flex:1 1 34%}#load{order:3}}
+</style>
+<header>
+  <h1>3D-макет из чертежа</h1>
+  <div class="seg" role="tablist" aria-label="Режим"><button role="tab" data-mode="plan">План</button><button role="tab" data-mode="orbit">Макет</button><button role="tab" data-mode="walk">Прогулка</button></div>
+  <div class="fl" id="floors" aria-label="Этажи"></div>
+  <span class="sp"></span>
+  <button class="go" id="load">Загрузить чертёж</button><button id="more" aria-expanded="false">Файл</button>
+  <div id="menu" hidden><button id="mSave">Сохранить проект</button><button id="mOpen">Открыть проект</button><button id="mGlb">Скачать 3D-модель (.glb)</button><button id="mPng">Скачать снимок (.png)</button><button id="mDemo">Показать пример</button></div>
+  <input type="file" id="file" hidden accept="image/*,.pdf,.dxf,.dwg,.json"><input type="file" id="proj" hidden accept=".json,application/json">
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:0}main.full{grid-template-columns:minmax(0,1fr)}
+#stage{position:relative;overflow:hidden;background:var(--table);touch-action:none;user-select:none;-webkit-user-select:none}
+#stage>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#tools{position:absolute;left:12px;top:12px;display:grid;gap:4px;background:var(--bg);padding:6px;border-radius:12px;box-shadow:0 3px 14px #0003}
+#tools button{justify-content:flex-start;background:none;padding:0 12px 0 8px}#tools button[aria-pressed=true]{background:var(--ink)}#tools svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
+.hist{position:absolute;right:12px;top:12px;display:flex;gap:4px}.hist button,.hud button{background:var(--bg);box-shadow:0 2px 8px #0003}.hud button.go{background:var(--acc)}.hud button[aria-pressed=true]{background:var(--ink)}
+#tip,#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;background:#141517ea;color:#fff;border-radius:10px;padding:9px 16px;font-size:15px;width:max-content;max-width:min(560px,calc(100% - 32px));text-align:center;pointer-events:none}#toast{bottom:70px;background:var(--acc);color:var(--accink);font-weight:500;z-index:9}
+.hud{position:absolute;right:12px;bottom:16px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:70%}
+#sample{position:absolute;left:12px;top:12px;background:var(--bg);border-radius:12px;padding:14px 16px;max-width:310px;box-shadow:0 3px 14px #0003}#sample p{margin:0 0 10px;font-size:15px}
+#stage>#map{inset:12px 12px auto auto;width:auto;height:auto;touch-action:none;background:#fffffff0;border-radius:10px;box-shadow:0 3px 14px #0004;cursor:pointer;touch-action:none}
+#joy{position:absolute;left:22px;bottom:26px;width:124px;height:124px;border-radius:50%;background:#ffffff66;border:2px solid #fff;touch-action:none}#joy i{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:var(--acc)}
+#where{position:absolute;left:12px;top:12px;background:#141517d9;color:#fff;border-radius:10px;padding:8px 14px;font-weight:600}
+#busy{position:absolute;inset:0;display:grid;place-items:center;background:#0006;color:#fff;font-size:20px;font-weight:600;z-index:15}
+#drop{position:absolute;inset:14px;border:4px dashed var(--acc);border-radius:16px;background:#fff9;display:grid;place-items:center;font-size:24px;font-weight:600;color:#141517;z-index:16;pointer-events:none}
+aside{border-left:1px solid var(--line);overflow-y:auto;padding:4px 18px 24px}
+section{padding:14px 0;border-bottom:1px solid var(--line)}section:last-child{border:0}h2{font-size:17px;margin:0 0 10px;font-weight:600}
+aside p{margin:0 0 10px;font-size:15px;color:var(--mut)}label{display:grid;gap:4px;font-size:15px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:end}.row>*{flex:1}.row>label{margin-bottom:0}
+input[type=number],input[type=text],select{height:44px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px}input[type=range]{width:100%;height:32px;accent-color:var(--acc)}input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);margin:0}
+.ck{display:flex;gap:10px;align-items:center;min-height:36px;margin:0;overflow-wrap:anywhere}#layers{max-height:220px;overflow:auto;margin-bottom:10px}
+.stat{display:flex;gap:18px;margin-bottom:10px}.stat b{display:block;font-size:26px;line-height:1.1}.stat span{font-size:14px;color:var(--mut)}
+.wide{width:100%;margin-top:4px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 36%}main.full{grid-template-rows:minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line)}
+#tools{left:0;right:0;top:0;border-radius:0;display:flex;overflow-x:auto;padding:4px 6px}#tools button{flex:none;flex-direction:column;gap:0;font-size:13px;padding:2px 8px;min-height:50px}.hist{top:66px}#tip{font-size:14px;bottom:10px;padding:7px 12px}#toast{bottom:56px}.hud{bottom:12px}#sample{right:12px;max-width:none;padding:10px 12px}#load2{display:none}#sample p{margin:0}main.walk #tip{bottom:176px}}
+@media(hover:hover) and (pointer:fine){#joy{display:none}}
+</style>
+<main id="main">
+  <div id="stage">
+    <canvas id="gl" aria-label="3D-вид"></canvas><canvas id="cv" aria-label="Чертёж с найденными стенами"></canvas>
+    <div id="tools" data-in="plan"></div>
+    <div class="hist" data-in="plan"><button id="undo" aria-label="Отменить" title="Отменить (Ctrl+Z)">↶</button><button id="redo" aria-label="Вернуть" title="Вернуть (Ctrl+Y)">↷</button><button id="fit">Весь лист</button></div>
+    <div id="sample" data-in="orbit"><p>Это пример, построенный из чертежа квартиры. Загрузите свой план: PNG, JPG, фото, PDF или DXF.</p><button class="go" id="load2">Загрузить чертёж</button></div>
+    <div id="where" data-in="walk"></div><canvas id="map" data-in="walk" aria-label="Мини-план: нажмите, чтобы переместиться"></canvas>
+    <div id="joy" data-in="walk" aria-label="Джойстик движения"><i></i></div>
+    <div class="hud" data-in="orbit"><button id="top">Вид сверху</button><button id="lab" aria-pressed="true">Подписи</button><button class="go" id="enter">Войти внутрь</button></div>
+    <div class="hud" data-in="walk"><button id="lock">Осмотр мышью</button><button id="exit">Выйти к макету</button></div>
+    <div id="tip"></div><div id="toast" role="status" hidden></div><div id="busy">Загружаю 3D…</div><div id="drop" hidden>Отпустите файл чертежа здесь</div>
+  </div>
+  <aside id="side">
+    <section id="sSel" hidden><h2 id="selT"></h2><div id="selB"></div></section>
+    <section id="sScale"><h2>Масштаб</h2><p id="scT"></p>
+      <div id="scIn" hidden><label>Реальная длина отрезка, м<input type="number" id="scV" step="0.01" min="0.05" inputmode="decimal"></label><button class="go wide" id="scOk">Применить масштаб</button></div>
+      <button class="wide" id="scGo">Указать по размеру на плане</button></section>
+    <section><h2>Распознавание</h2><div class="stat" id="stat"></div>
+      <div id="layBox" hidden><label style="margin:0">Слои DXF, из которых брать стены</label><div id="layers"></div></div>
+      <label>Как нарисованы стены<select id="style"><option value="auto">Определить автоматически</option><option value="solid">Сплошная заливка</option><option value="hollow">Двойной контур</option><option value="hatch">Штриховка</option></select></label>
+      <label>Чувствительность к тонким стенам<input type="range" id="sens" min="0.5" max="2.5" step="0.1"></label>
+      <label>Порог темноты линий<input type="range" id="thr" min="40" max="240" step="5"></label>
+      <div class="row"><button id="again">Распознать заново</button><button id="rot">Повернуть 90°</button></div></section>
+    <section><h2>Этаж</h2><label>Название<input type="text" id="fName" maxlength="40"></label>
+      <div class="row"><label>Высота, м<input type="number" id="fH" step="0.1" min="2" max="12"></label><label id="lx">Сдвиг X, м<input type="number" id="fX" step="0.1"></label><label id="lz">Сдвиг Y, м<input type="number" id="fZ" step="0.1"></label></div>
+      <button class="wide" id="fDel" style="margin-top:12px">Удалить этаж</button></section>
+    <section><h2>Вид</h2><label class="ck"><input type="checkbox" id="under"> Чертёж на полу в 3D</label><label>Рост наблюдателя, м<input type="number" id="eye" step="0.05" min="0.5" max="3"></label><button class="go wide" id="build">Построить и войти</button></section>
+  </aside>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>
