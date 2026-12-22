@@ -13,7 +13,7 @@ export function toGray(data, w, h) {
   return g;
 }
 
-export function otsu(g) {
+export function otsu(g, lo = 70) {
   const hist = new Float64Array(256);
   for (const v of g) hist[v]++;
   let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
@@ -25,7 +25,7 @@ export function otsu(g) {
     const d = sb / wb - (sum - sb) / wf, v = wb * wf * d * d;
     if (v > best) { best = v; thr = i; }
   }
-  return Math.max(70, Math.min(215, thr));
+  return Math.max(lo, Math.min(215, thr));
 }
 
 // Наклон чертежа в градусах (-45..45): преобладающее направление границ.
@@ -59,6 +59,24 @@ export function skew(g, w, h) {
   }
   return best;
 }
+
+// ---- выравнивание освещения и тонкие линии ----
+function slide(g, w, h, rad, max) { // скользящий максимум или минимум, два прохода (ван Херк)
+  const k = 2 * rad + 1, pass = (src, A, B, sa, sb) => {
+    const out = new Uint8Array(src.length), n = B + 2 * rad, P = new Uint8Array(n), L = new Uint8Array(n), R = new Uint8Array(n), f = max ? Math.max : Math.min;
+    for (let a = 0; a < A; a++) {
+      for (let i = 0; i < n; i++) P[i] = src[a * sa + Math.max(0, Math.min(B - 1, i - rad)) * sb];
+      for (let i = 0; i < n; i++) L[i] = i % k ? f(L[i - 1], P[i]) : P[i];
+      for (let i = n - 1; i >= 0; i--) R[i] = (i + 1) % k && i < n - 1 ? f(R[i + 1], P[i]) : P[i];
+      for (let b = 0; b < B; b++) out[a * sa + b * sb] = f(R[b], L[b + 2 * rad]);
+    }
+    return out;
+  };
+  return pass(pass(g, h, w, w, 1), w, h, 1, w);
+}
+const closeG = (g, w, h, r) => slide(slide(g, w, h, r, true), w, h, r, false);
+export function flatten(g, w, h, r) { const b = closeG(g, w, h, r), o = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) o[i] = Math.min(255, g[i] * 255 / Math.max(40, b[i])); return o; }
+function fineInk(g, w, h, r) { const b = closeG(g, w, h, r), o = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) o[i] = b[i] - g[i] > 20 ? 1 : 0; return o; }
 
 // ---- морфология ----
 function erode1(src, w, h, k, vert) {
@@ -95,7 +113,7 @@ function runs(m, w, h, vert) {
   }
   return out;
 }
-function components(m, w, h) {
+export function components(m, w, h) {
   const lab = new Int32Array(w * h), list = [], st = [];
   for (let i = 0; i < m.length; i++) {
     if (!m[i] || lab[i]) continue;
@@ -119,14 +137,14 @@ function wmedian(hist, q = .5) {
 }
 
 // ---- маска стен ----
-function solidMask(ink, w, h, sens, maxT) {
+function solidMask(ink, w, h, sens, maxT, thinWalls) {
   const hr = runs(ink, w, h), vr = runs(ink, w, h, 1), hist = new Float64Array(maxT * 2 + 2);
   for (let i = 0; i < ink.length; i++) if (ink[i]) { const a = Math.min(hr[i], vr[i]), b = Math.max(hr[i], vr[i]); if (a < hist.length && b >= 3 * a) hist[a]++; }
   // тонкие линии: первый пик гистограммы
   let thin = 1; for (let i = 1; i <= 6; i++) if (hist[i] > hist[thin]) thin = i;
-  const cut = Math.max(3, Math.ceil(thin * 1.8));
+  const cut = thinWalls ? 3 : Math.max(3, Math.ceil(thin * 1.8));
   const th = hist.map((v, i) => i >= cut && i <= maxT * 1.2 ? v : 0);
-  const T = wmedian(th) || cut + 1, tMin = Math.max(3, Math.round(Math.max(cut, T * .38) / sens));
+  const T = wmedian(th) || cut + 1, tMin = Math.max(3, Math.round((thinWalls ? 3 : Math.max(cut, T * .38)) / sens));
   return { M: open(ink, w, h, tMin, tMin), T: Math.max(T, tMin), tMin };
 }
 function hollowMask(ink, w, h, sens, maxT) {
@@ -179,31 +197,43 @@ function segments(M, w, h, T, tMin, vert) {
   return out;
 }
 
-// Наклонные стены: остаток маски, приближённый отрезками.
-function diagonals(M, w, h, T, tMin, segsH, segsV) {
-  const R = M.slice(), m = 2;
-  const wipe = (x0, y0, x1, y1) => { for (let y = Math.max(0, Math.floor(y0 - m)); y < Math.min(h, y1 + m); y++) for (let x = Math.max(0, Math.floor(x0 - m)); x < Math.min(w, x1 + m); x++) R[y * w + x] = 0; };
-  for (const s of segsH) wipe(s.a, s.c - s.t / 2, s.b, s.c + s.t / 2);
-  for (const s of segsV) wipe(s.c - s.t / 2, s.a, s.c + s.t / 2, s.b);
-  const k = Math.max(2, Math.round(tMin * .7)), out = [];
+function biggest(c, w) { // наибольший прямоугольник внутри компоненты
+  const W = c.x1 - c.x0 + 1, H = c.y1 - c.y0 + 1, g = new Uint8Array(W * H), hh = new Int32Array(W + 1); let best = { s: 0 };
+  for (const p of c.px) g[(((p / w) | 0) - c.y0) * W + p % w - c.x0] = 1;
+  for (let y = 0; y < H; y++) { const st = []; for (let x = 0; x <= W; x++) { const v = x < W ? (hh[x] = g[y * W + x] ? hh[x] + 1 : 0) : 0; let i0 = x; while (st.length && st[st.length - 1][1] >= v) { const [i, z] = st.pop(), s = z * (x - i); if (s > best.s) best = { s, x0: c.x0 + i, x1: c.x0 + x, y0: c.y0 + y - z + 1, y1: c.y0 + y + 1 }; i0 = i; } st.push([i0, v]); } }
+  return best;
+}
+const cutRect = (c, b, w) => ({ ...c, px: c.px.filter(p => { const x = p % w, y = (p / w) | 0; return x < b.x0 || x >= b.x1 || y < b.y0 || y >= b.y1; }) });
+
+// Остаток маски после прямых участков: простенки и столбы - прямоугольники, остальное - наклонные отрезки.
+function leftovers(M, w, h, T, tMin, segsH, segsV) {
+  const R = M.slice(), m = 2, rects = [], diag = [];
+  const wipe = (x0, y0, x1, y1, m) => { for (let y = Math.max(0, Math.floor(y0 - m)); y < Math.min(h, y1 + m); y++) for (let x = Math.max(0, Math.floor(x0 - m)); x < Math.min(w, x1 + m); x++) R[y * w + x] = 0; };
+  for (const s of segsH) wipe(s.a, s.c - s.t / 2, s.b, s.c + s.t / 2, m);
+  for (const s of segsV) wipe(s.c - s.t / 2, s.a, s.c + s.t / 2, s.b, m);
   const fit = (px, depth) => {
-    if (px.length < T * T * 1.6) return;
+    if (px.length < T * T * .8) return;
     let mx = 0, my = 0; for (const p of px) { mx += p % w; my += (p / w) | 0; } mx /= px.length; my /= px.length;
     let xx = 0, yy = 0, xy = 0; for (const p of px) { const x = p % w - mx, y = ((p / w) | 0) - my; xx += x * x; yy += y * y; xy += x * y; }
     const an = .5 * Math.atan2(2 * xy, xx - yy), ux = Math.cos(an), uy = Math.sin(an);
     let a = 1e9, b = -1e9, dv = 0; for (const p of px) { const x = p % w - mx, y = ((p / w) | 0) - my, s = x * ux + y * uy, q = Math.abs(y * ux - x * uy); if (s < a) a = s; if (s > b) b = s; if (q > dv) dv = q; }
     const len = b - a + 1, t = px.length / len;
-    if (dv > t * .5 + Math.max(2, t * .35) && depth < 4 && len > 3 * T) {
+    if (dv > t * .5 + Math.max(2, t * .35) && depth < 4 && len > 2.6 * T) {
       const mid = (a + b) / 2, A = [], B = [];
       for (const p of px) ((p % w - mx) * ux + (((p / w) | 0) - my) * uy < mid ? A : B).push(p);
       fit(A, depth + 1); fit(B, depth + 1); return;
     }
-    if (len < 1.7 * t || t < tMin * .7) return;
-    const e = depth ? t * .3 : T * .5; // небольшой нахлёст, чтобы стыки не светились
-    out.push({ x1: mx + ux * (a - e) + .5, y1: my + uy * (a - e) + .5, x2: mx + ux * (b + e) + .5, y2: my + uy * (b + e) + .5, t, diag: 1 });
+    if (len < 1.3 * t || t < tMin * .7) return;
+    const e = T * .3; diag.push({ x1: mx + ux * (a - e) + .5, y1: my + uy * (a - e) + .5, x2: mx + ux * (b + e) + .5, y2: my + uy * (b + e) + .5, t, diag: 1 });
   };
-  for (const c of components(open(R, w, h, k, k), w, h).list) fit(c.px, 0);
-  return out;
+  const k = Math.max(2, Math.round(tMin * .7));
+  for (const c of components(open(R, w, h, k, k), w, h).list) {
+    const n0 = c.px.length; if (n0 < T * tMin * .35) continue;
+    const got = []; let q = { ...c }, left = n0;
+    for (let i = 0; i < 3 && left > n0 * .12; i++) { const b = biggest(q, w); if (b.s < T * tMin * .3) break; got.push(b); q = cutRect(q, b, w); left = q.px.length; if (!left) break; }
+    if (left < n0 * .22) rects.push(...got); else { const d = diag.length; fit(c.px, 0); if (diag.length === d) rects.push(...got.slice(0, 1)); }
+  }
+  return { rects, diag };
 }
 
 // ---- проёмы ----
@@ -218,6 +248,15 @@ function probe(ink, w, h, vert) {
         const on = hit > .86 * N; if (on && !prev) n++; prev = on;
       }
       return n;
+    },
+    leaf(a, b, c, t) { // створка одной линией под углом 30-90 градусов
+      const g = b - a;
+      for (const side of [1, -1]) for (const [hs, dir, hinge] of [[a, 1, 0], [b, -1, 1]]) for (const dg of [60, 45, 30, 52, 38, 120, 135]) for (const k of [1, .85]) {
+        const an = dg * Math.PI / 180, cs = Math.cos(an) * dir, sn = Math.sin(an) * side; let hit = 0, off = 0; const N = 16;
+        for (let i = 1; i <= N; i++) { const q = g * k * i / N, s = hs + cs * q, v = c + side * t * .5 + sn * q; if (near(s, v, 1)) hit++; if (near(s - sn * side * g * .14 * dir, v + cs * dir * g * .14 * side, 0)) off++; }
+        if (hit >= N - 1 && off < N * .35 && !near(hs + cs * g * k * 1.3, c + side * t * .5 + sn * g * k * 1.3, 1)) return { hinge, side };
+      }
+      return null;
     },
     arc(a, b, c, t) { // дуга открывания: петля, сторона, качество
       const g = b - a, tol = Math.max(1, Math.round(g * .035)); let best = null;
@@ -237,37 +276,46 @@ function probe(ink, w, h, vert) {
   };
 }
 
-function link(segs, perp, ink, w, h, T, vert, gapMax, inner) {
+function link(segs, perp, ink, w, h, T, vert, gapMax, inner, M, outside, D) {
   const P = probe(ink, w, h, vert), walls = [];
+  const filled = (a, b, c, t) => { let n = 0, k = 0; for (let s = Math.ceil(a); s < b; s++) for (let v = Math.round(c - t * .3); v <= c + t * .3; v++) { const x = vert ? v : s, y = vert ? s : v; k++; if (x >= 0 && y >= 0 && x < w && y < h && M[y * w + x]) n++; } return k ? n / k : 1; };
   segs.sort((p, q) => p.a - q.a);
   const used = new Set();
-  const crossing = (a, b, c) => perp.some(p => p.c > a + T * .3 && p.c < b - T * .3 && p.a < c + T * .3 && p.b > c - T * .3);
-  const kind = (a, b, c, t) => {
-    const g = b - a, d = g < gapMax * .62 && P.arc(a, b, c, t);
-    if (d) return { type: 'door', hinge: d.hinge, side: d.side, double: !!d.double };
-    const n = P.lines(a, b, c, t);
-    if (n >= 2) return { type: 'window' };
-    if (n === 1) return { type: g < gapMax * .35 ? 'door' : 'window', hinge: 0, side: 1 };
+  const crossing = (a, b, c) => perp.some(p => p.b - p.a > T * 2.4 && p.c > a + T * .3 && p.c < b - T * .3 && p.a < c + T * .3 && p.b > c - T * .3);
+  // пустые промежутки внутри разрыва: примыкающая стена делит его на отдельные проёмы
+  const holes = (a, b, c, t) => { const out = []; let s0 = -1; const e = Math.floor(b); for (let s = Math.ceil(a); s <= e; s++) { const f = s < e && filled(s, s + 1, c, t) < .6 && !perp.some(p => Math.abs(s - p.c) < p.t / 2 && p.a < c + t / 2 + T * .5 && p.b > c - t / 2 - T * .5); if (f && s0 < 0) s0 = s; if (!f && s0 >= 0) { if (s - s0 > T * .45) out.push([s0, s]); s0 = -1; } } if (out.length) { if (out[0][0] - a < 3) out[0][0] = a; if (b - out[out.length - 1][1] < 3) out[out.length - 1][1] = b; } return out; };
+  const kind = (a, b, c, t, corner) => {
+    const g = b - a, dw = D ? g > D * .5 && g < D * 2.4 : g < gapMax * .62, a0 = dw && P.arc(a, b, c, t), d = a0 && D && !a0.double && g > D * 1.6 ? null : a0; if (D && corner && g > D * (d ? 2.4 : 4)) return null;
+    const n = P.lines(a, b, c, t), o = outside(a, b, c, t, vert);
+    if (d && !(n >= 2 && d.q < (o ? .97 : .88))) return { type: 'door', hinge: d.hinge, side: d.side, double: !!d.double, arc: 1, o };
+    if (corner && !o) return null;
+    if (n >= 2) return { type: 'window', o };
+    const lf = !corner && dw && (!D || g < D * 1.5) && P.leaf(a, b, c, t);
+    if (lf) return { type: 'door', hinge: lf.hinge, side: lf.side };
+    if (o && (!corner || g < (D || gapMax * .3) * (n ? 4 : 2))) return { type: 'window', o };
+    if (n === 1 && !corner) return { type: g < gapMax * .35 ? 'door' : 'window', hinge: 0, side: 1 };
     return null;
   };
   for (const s of segs) {
     if (used.has(s)) continue; used.add(s);
-    const W = { a: s.a, b: s.b, cs: s.c * (s.b - s.a), ts: s.t * (s.b - s.a), n: s.b - s.a, ops: [] };
+    const W = { a: s.a, b: s.b, cs: s.c * (s.b - s.a), ts: s.t * (s.b - s.a), n: s.b - s.a, ops: [], ids: [s] };
     let end = s;
     for (;;) {
       const c = W.cs / W.n, t = W.ts / W.n; let nx = null;
       for (const q of segs) if (!used.has(q) && Math.abs(q.c - c) < .5 * Math.min(Math.max(q.t, t), 1.6 * Math.min(q.t, t)) && Math.min(q.t, t) / Math.max(q.t, t) > .55 && q.a > end.b - T * 1.2 && (!nx || q.a < nx.a)) nx = q;
       if (!nx) break;
       const g = nx.a - W.b;
-      if (g > T * .9) {
+      if (g > T * .4 && filled(W.b, nx.a, c, t) < .6) {
         if (g > gapMax || crossing(W.b, nx.a, c)) break;
-        const k = kind(W.b, nx.a, c, t);
-        if (!k && g > gapMax * .5) break;
-        W.ops.push({ s: (W.b + nx.a) / 2, len: g, ...(k || { type: 'open' }) });
+        const hs = holes(W.b, nx.a, c, t).map(([a, b]) => ({ a, b, k: kind(a, b, c, t) }));
+        if (hs.some(q => !q.k && q.b - q.a > (D ? D * 2.2 : gapMax * .5))) break;
+        for (const q of hs) W.ops.push({ s: (q.a + q.b) / 2, len: q.b - q.a, ...(q.k || { type: 'open' }) });
       }
-      used.add(nx); const n = nx.b - nx.a; W.cs += nx.c * n; W.ts += nx.t * n; W.n += n; W.b = Math.max(W.b, nx.b); end = nx;
+      W.ids.push(nx); used.add(nx); const n = nx.b - nx.a; W.cs += nx.c * n; W.ts += nx.t * n; W.n += n; W.b = Math.max(W.b, nx.b); end = nx;
     }
-    walls.push({ c: W.cs / W.n, t: W.ts / W.n, a: W.a, b: W.b, ops: W.ops });
+    // почти без стены и не наружу: случайная цепочка обрывков
+    if (W.ops.length && W.n < .3 * (W.b - W.a) && !W.ops.some(q => q.o || q.arc)) { for (const q of W.ids) walls.push({ c: q.c, t: q.t, a: q.a, b: q.b, ops: [], ids: [q] }); continue; }
+    walls.push({ c: W.cs / W.n, t: W.ts / W.n, a: W.a, b: W.b, ops: W.ops, ids: W.ids });
   }
   // проём вплотную к поперечной стене
   for (const W of walls) for (const dir of [1, -1]) {
@@ -278,7 +326,8 @@ function link(segs, perp, ink, w, h, T, vert, gapMax, inner) {
       if (g >= T * .9 && g < gapMax * .62 && (!hit || g < hit.g)) hit = { g, f };
     }
     if (!hit || walls.some(q => q !== W && Math.abs(q.c - W.c) < T && q.a < Math.max(e, hit.f) && q.b > Math.min(e, hit.f))) continue;
-    const a = Math.min(e, hit.f), b = Math.max(e, hit.f), k = kind(a, b, W.c, W.t);
+    let a = Math.min(e, hit.f), b = Math.max(e, hit.f); const hs = holes(a, b, W.c, W.t); if (hs.length === 1) [a, b] = hs[0]; const k = kind(a, b, W.c, W.t, true);
+    if (filled(a, b, W.c, W.t) > .6) { if (dir > 0) W.b = hit.f + 1; else W.a = hit.f - 1; continue; }
     if (!k) continue;
     W.ops.push({ s: (a + b) / 2, len: b - a, ...k });
     if (dir > 0) W.b = hit.f + 1; else W.a = hit.f - 1;
@@ -299,41 +348,74 @@ function link(segs, perp, ink, w, h, T, vert, gapMax, inner) {
 }
 
 export function recognize(gray, w, h, o = {}) {
-  const thr = o.thr || otsu(gray), sens = o.sens || 1, dim = o.region ? Math.max(o.region.w, o.region.h) : Math.max(w, h);
-  const ink = new Uint8Array(w * h), r = o.region;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!r || (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h)) ink[y * w + x] = gray[y * w + x] <= thr ? 1 : 0;
+  const r = o.region, dim = r ? Math.max(r.w, r.h) : Math.max(w, h), flat = flatten(gray, w, h, Math.round(dim * .05)), sens = o.sens || 1;
+  const thr = o.thr || otsu(flat), ink = new Uint8Array(w * h), fine = fineInk(gray, w, h, 6);
+  const inR = (x, y) => !r || (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (inR(x, y)) { ink[i] = flat[i] <= thr ? 1 : 0; if (ink[i]) fine[i] = 1; } else fine[i] = 0; }
   // буквы, цифры и пунктир не участвуют в поиске стен
   const main = ink.slice(), small = dim * .028;
   for (const c of components(ink, w, h).list) { const a = c.x1 - c.x0 + 1, b = c.y1 - c.y0 + 1; if (Math.max(a, b) < small && c.px.length < .8 * a * b) for (const p of c.px) main[p] = 0; }
+  // на цветных и серых планах стены - самые тёмные линии: отдельная маска только для них
+  let dark = null; { const v = []; for (let i = 0; i < main.length; i++) if (main[i]) v.push(flat[i]); if (v.length) { const t2 = otsu(v, 20); let a = 0, na = 0, b = 0, nb = 0; for (const q of v) q <= t2 ? (a += q, na++) : (b += q, nb++); if (na && nb && b / nb - a / na > 60 && t2 < 140) { dark = new Uint8Array(w * h); for (let i = 0; i < main.length; i++) dark[i] = main[i] && flat[i] <= t2 ? 1 : 0; } } }
   const maxT = Math.max(12, Math.round(o.mpp ? .75 / o.mpp : dim * .045));
   const run = style => {
     let k;
     if (style === 'hollow') k = hollowMask(closeC(main, w, h, 1), w, h, sens, maxT);
     else if (style === 'hatch') k = solidMask(closeC(main, w, h, Math.max(2, Math.round(dim * .004))), w, h, sens, maxT);
+    else if (style === 'line') { const q = closeC(main, w, h, 2), hr = runs(q, w, h), vr = runs(q, w, h, 1), hh = new Float64Array(40); for (let i = 0; i < q.length; i++) if (q[i]) { const a = Math.min(hr[i], vr[i]); if (a < 40 && Math.max(hr[i], vr[i]) > 6 * a) hh[a]++; } const t = Math.max(3, wmedian(hh)); k = { M: dilateC(q, w, h, 1), T: t + 2, tMin: Math.max(3, Math.round(t * .5)) }; }
+    else if (style === 'dark') k = solidMask(dark, w, h, sens, maxT, true);
     else k = solidMask(main, w, h, sens, maxT);
-    const { M, T, tMin } = k;
-    const H = segments(M, w, h, T, tMin, 0), V = segments(M, w, h, T, tMin, 1), D = diagonals(M, w, h, T, tMin, H, V);
-    const len = [...H, ...V].reduce((s, q) => s + q.b - q.a, 0) + D.reduce((s, q) => s + Math.hypot(q.x2 - q.x1, q.y2 - q.y1), 0);
-    return { style, T, H, V, D, len };
+    const { M, T, tMin } = k; dropSpecks(M, w, h, T);
+    let H = segments(M, w, h, T, tMin, 0), V = segments(M, w, h, T, tMin, 1);
+    const block = s => s.t > T * 2.1 && s.b - s.a < s.t * 4.5, blocks = [];
+    // толстые массивы (дымоход, пилон) - отдельные объёмы, проёмов в них нет
+    const big = [...H.filter(block).map(s => ({ x0: s.a, x1: s.b, y0: s.c - s.t / 2, y1: s.c + s.t / 2 })), ...V.filter(block).map(s => ({ x0: s.c - s.t / 2, x1: s.c + s.t / 2, y0: s.a, y1: s.b }))].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0));
+    for (const b of big) if (!blocks.some(q => (Math.min(q.x1, b.x1) - Math.max(q.x0, b.x0)) > .6 * (b.x1 - b.x0) && (Math.min(q.y1, b.y1) - Math.max(q.y0, b.y0)) > .6 * (b.y1 - b.y0))) blocks.push(b);
+    H = H.filter(s => !block(s)); V = V.filter(s => !block(s));
+    const sH = [...H, ...blocks.map(b => ({ a: b.x0, b: b.x1, c: (b.y0 + b.y1) / 2, t: b.y1 - b.y0 }))], L = leftovers(M, w, h, T, tMin, sH, V);
+    const len = [...H, ...V].reduce((s, q) => s + q.b - q.a, 0) + L.diag.reduce((s, q) => s + Math.hypot(q.x2 - q.x1, q.y2 - q.y1), 0);
+    return { style: style === 'dark' ? 'solid' : style, T, M, H, V, L, blocks, len };
   };
-  let R;
-  if (!o.style || o.style === 'auto') { const a = run('solid'), b = run('hollow'); R = a.len > dim * 1.2 && a.len >= b.len * .4 || a.len >= b.len ? a : b; }
+  let R, done = false;
+  if (!o.style || o.style === 'auto') { const a = run('solid'), b = run('hollow'); R = a.len > dim * 1.2 && a.len >= b.len * .4 || a.len >= b.len ? a : b; if (R === a && dark) { const c = run('dark'); if (c.len > R.len * 1.2) R = c; } if (R !== a || R.len < dim * 2.2) { const q = run('hatch'); if (q.len > dim * 1.5 && q.T > R.T * 1.7 && q.H.length + q.V.length < 90) { R = q; done = true; } } if (!done && R.len < dim * 2.2) { const c = run('line'); if (c.len > R.len * 4 && c.H.length + c.V.length + c.L.diag.length < 120) R = c; } }
   else R = run(o.style);
-  const { T, H, V, D, style } = R, gapMax = o.mpp ? 3.4 / o.mpp : Math.min(dim * .3, T * 18);
+  const { T, M, H, V, L, blocks, style } = R, gapMax = o.mpp ? 3.4 / o.mpp : Math.min(dim * .3, T * 18);
+  // короткий простенок может быть концом и горизонтальной, и вертикальной стены
+  for (const b of L.rects) {
+    const W = b.x1 - b.x0, Hh = b.y1 - b.y0, nib = {}; if (Math.min(W, Hh) > T * 2.1) { blocks.push(b); continue; }
+    if (W >= Hh * .45) H.push({ a: b.x0, b: b.x1, c: (b.y0 + b.y1) / 2, t: Hh, nib }); if (Hh >= W * .45) V.push({ a: b.y0, b: b.y1, c: (b.x0 + b.x1) / 2, t: W, nib });
+  }
+  const wallAt = (x, y) => M[y * w + x];
+  const outside = (a, b, c, t, vert) => { // лучи наружу от проёма: не встречают стен до края листа
+    let best = 0; for (const sd of [1, -1]) { let free = 0; const N = 7; for (let i = 0; i < N; i++) { const s = Math.round(a + (b - a) * (i + .5) / N); let ok = 1; for (let v = Math.round(c + sd * (t * .5 + 3)); ; v += sd) { const x = vert ? v : s, y = vert ? s : v; if (!inR(x, y) || x < 0 || y < 0 || x >= w || y >= h) break; if (wallAt(x, y)) { ok = 0; break; } } free += ok; } best = Math.max(best, free / N); }
+    return best > .7;
+  };
   const inn = style !== 'solid' ? [runs(ink, w, h), runs(ink, w, h, 1)] : [null, null];
-  const lh = link(H, V, ink, w, h, T, 0, gapMax, inn[0]), lv = link(V, H, ink, w, h, T, 1, gapMax, inn[1]);
+  // толстый массив тоже ограничивает проём
+  const pV = [...V, ...blocks.map(b => ({ c: (b.x0 + b.x1) / 2, t: b.x1 - b.x0, a: b.y0, b: b.y1 }))], pH = [...H, ...blocks.map(b => ({ c: (b.y0 + b.y1) / 2, t: b.y1 - b.y0, a: b.x0, b: b.x1 }))];
+  const both = (gm, D) => [link(H, pV, fine, w, h, T, 0, gm, inn[0], M, outside, D), link(V, pH, fine, w, h, T, 1, gm, inn[1], M, outside, D)];
+  let [lh, lv] = both(gapMax, 0);
+  // второй проход: ширина дверей с дугой задаёт разумные размеры всех проёмов
+  const ds = [...lh, ...lv].flatMap(q => q.ops).filter(p => p.type === 'door' && p.arc && !p.double).map(p => p.len).sort((a, b) => a - b), D = ds.length ? ds[Math.floor(ds.length * .4)] : o.mpp ? .85 / o.mpp : 0;
+  if (D) [lh, lv] = both(Math.min(gapMax, D * 5), D);
+  const joined = new Set(); for (const q of [...lh, ...lv]) if (q.ids.length > 1 || q.ops.length) for (const s of q.ids) if (s.nib) joined.add(s.nib);
+  const seen = new Set(), lone = q => { const n = q.ids.length === 1 && !q.ops.length && q.ids[0].nib; if (!n) return true; if (joined.has(n) || seen.has(n)) return false; seen.add(n); return true; };
+  lh = lh.filter(lone); lv = lv.filter(lone);
   let walls = [
     ...lh.map(q => ({ x1: q.a, y1: q.c, x2: q.b, y2: q.c, t: q.t, ops: q.ops.map(p => ({ ...p, s: p.s - q.a })) })),
     // для вертикальной оси поворот меняет знак стороны
     ...lv.map(q => ({ x1: q.c, y1: q.a, x2: q.c, y2: q.b, t: q.t, ops: q.ops.map(p => ({ ...p, s: p.s - q.a, side: -(p.side || 1) })) })),
-    ...D.map(q => ({ ...q, ops: [] }))];
+    ...linkDiag(L.diag, T, gapMax),
+    ...blocks.map(b => b.x1 - b.x0 >= b.y1 - b.y0 ? { x1: b.x0, y1: (b.y0 + b.y1) / 2, x2: b.x1, y2: (b.y0 + b.y1) / 2, t: b.y1 - b.y0, ops: [] } : { x1: (b.x0 + b.x1) / 2, y1: b.y0, x2: (b.x0 + b.x1) / 2, y2: b.y1, t: b.x1 - b.x0, ops: [] })];
 
   // Отсев: обрывки, не связанные с основной сетью стен (надписи, мебель, штамп)
   const n = walls.length, par = [...Array(n).keys()], find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (segDist(walls[i], walls[j]) < (walls[i].t + walls[j].t) / 2 + T * .3) par[find(i)] = find(j);
-  const L = {}; walls.forEach((q, i) => { const k = find(i); L[k] = (L[k] || 0) + Math.hypot(q.x2 - q.x1, q.y2 - q.y1); });
-  const top = Math.max(0, ...Object.values(L));
-  walls = walls.filter((q, i) => L[find(i)] > Math.max(top * .07, T * 5));
+  const N = {}; walls.forEach((q, i) => { const k = find(i); N[k] = (N[k] || 0) + Math.hypot(q.x2 - q.x1, q.y2 - q.y1); });
+  const top = Math.max(0, ...Object.values(N));
+  const core = walls.filter((q, i) => N[find(i)] > top * .3), bx = [Math.min(...core.map(q => Math.min(q.x1, q.x2))), Math.min(...core.map(q => Math.min(q.y1, q.y2))), Math.max(...core.map(q => Math.max(q.x1, q.x2))), Math.max(...core.map(q => Math.max(q.y1, q.y2)))];
+  const inside = q => { const x = (q.x1 + q.x2) / 2, y = (q.y1 + q.y2) / 2; return x > bx[0] - T && x < bx[2] + T && y > bx[1] - T && y < bx[3] + T; };
+  walls = walls.filter((q, i) => N[find(i)] > (style === 'solid' && inside(q) ? T * 3 : Math.max(top * .07, T * 5)));
 
   // Масштаб: дверь около 0,9 м, иначе типичная толщина стены
   let mpp = o.mpp, by = 'file';
@@ -341,7 +423,33 @@ export function recognize(gray, w, h, o = {}) {
     const d = walls.flatMap(q => q.ops).filter(p => p.type === 'door' && !p.double && p.len > T * .9).map(p => p.len).sort((a, b) => a - b);
     if (d.length) { mpp = .9 / d[d.length >> 1]; by = 'door'; } else { mpp = .2 / T; by = 'wall'; }
   }
-  return { walls, T, thr, style, mpp, by };
+  return { walls, T, thr, style, mpp, by, fine, ink, M };
+}
+
+// пятна, похожие на стену, но мелкие и не лежащие на линии других стен (иероглифы, жирный текст, значки)
+function dropSpecks(M, w, h, T) {
+  const L = components(M, w, h).list, size = c => Math.max(c.x1 - c.x0, c.y1 - c.y0) + 1, big = L.filter(c => size(c) > T * 7), sm = L.filter(c => size(c) <= T * 7); if (!big.length) return;
+  const row = new Uint8Array(h), col = new Uint8Array(w), k = Math.round(T * 4);
+  for (const c of big) { const X = new Uint16Array(c.x1 - c.x0 + 1), Y = new Uint16Array(c.y1 - c.y0 + 1); for (const p of c.px) { X[p % w - c.x0]++; Y[((p / w) | 0) - c.y0]++; } X.forEach((v, i) => { if (v > k) col[c.x0 + i] = 1; }); Y.forEach((v, i) => { if (v > k) row[c.y0 + i] = 1; }); }
+  for (const c of sm) {
+    const W = c.x1 - c.x0 + 1, H = c.y1 - c.y0 + 1, fill = c.px.length / (W * H); let hy = 0, hx = 0; for (let y = c.y0; y <= c.y1; y++) hy += row[y]; for (let x = c.x0; x <= c.x1; x++) hx += col[x];
+    const b1 = biggest(c, w), rest = cutRect(c, b1, w), b2 = rest.px.length ? biggest(rest, w) : { s: 0 };
+    const th = q => q.s ? Math.min(q.x1 - q.x0, q.y1 - q.y0) : 99, solid = b1.s + b2.s > .8 * c.px.length && th(b1) >= T * .35 && Math.max(W, H) > T * .9 && (b2.s < c.px.length * .15 || th(b2) >= T * .35), line = Math.max(hx, hy) > T * .4 && fill > .42;
+    if (!solid && !line) for (const p of c.px) M[p] = 0;
+  }
+}
+function linkDiag(D, T, gapMax) { // наклонные куски одной прямой: между ними окно
+  const L = D.map(q => ({ ...q, ops: [] }));
+  for (let again = true; again;) {
+    again = false;
+    out: for (const a of L) for (const b of L) if (a !== b) {
+      const l = Math.hypot(a.x2 - a.x1, a.y2 - a.y1), ux = (a.x2 - a.x1) / l, uy = (a.y2 - a.y1) / l, s = (x, y) => (x - a.x1) * ux + (y - a.y1) * uy, v = (x, y) => Math.abs((y - a.y1) * ux - (x - a.x1) * uy);
+      if (l < T * 1.2 || v(b.x1, b.y1) > T * .7 || v(b.x2, b.y2) > T * .7) continue; const s1 = Math.min(s(b.x1, b.y1), s(b.x2, b.y2)), s2 = Math.max(s(b.x1, b.y1), s(b.x2, b.y2)), g = s1 - l; if (g < -T * 2 || g > gapMax || s2 < l) continue;
+      if (g > T * .6) a.ops.push({ s: l + g / 2, len: g + T * .5, type: 'window' }); const lb = Math.hypot(b.x2 - b.x1, b.y2 - b.y1), rev = s(b.x1, b.y1) > s(b.x2, b.y2); for (const o of b.ops) a.ops.push({ ...o, s: s1 + (rev ? lb - o.s : o.s) });
+      a.x2 = a.x1 + ux * s2; a.y2 = a.y1 + uy * s2; a.t = Math.max(a.t, b.t * .8); L.splice(L.indexOf(b), 1); again = true; break out;
+    }
+  }
+  return L;
 }
 
 export function segDist(a, b) {
@@ -374,7 +482,12 @@ export function rooms(walls, mpp) {
     while (st.length) { const p = st.pop(), x = p % w; px.push(p); if (x > 0 && !g[p - 1]) { g[p - 1] = id; st.push(p - 1); } if (x < w - 1 && !g[p + 1]) { g[p + 1] = id; st.push(p + 1); } if (p >= w && !g[p - w]) { g[p - w] = id; st.push(p - w); } if (p < w * (h - 1) && !g[p + w]) { g[p + w] = id; st.push(p + w); } }
     return px;
   };
-  flood(0, -2);
+  // стены с пропуском: снаружи щели до 1,2 м считаются закрытыми, иначе вся квартира окажется улицей
+  const seal = Math.round(.6 / cs), plain = g.slice(), count = a => { let n = 0; for (const v of a) if (!v) n++; return n; };
+  { const near = a => { const q = new Uint8Array(w * h), H = new Int32Array(w * h); for (let j = 0; j < h; j++) { let d = 1e6; for (let i = 0; i < w; i++) { d = a[j * w + i] ? 0 : d + 1; H[j * w + i] = d; } d = 1e6; for (let i = w - 1; i >= 0; i--) { d = a[j * w + i] ? 0 : d + 1; if (d < H[j * w + i]) H[j * w + i] = d; } } for (let i = 0; i < w; i++) { let d = 1e6; for (let j = 0; j < h; j++) { d = H[j * w + i] <= seal ? 0 : d + 1; if (d <= seal) q[j * w + i] = 1; } d = 1e6; for (let j = h - 1; j >= 0; j--) { d = H[j * w + i] <= seal ? 0 : d + 1; if (d <= seal) q[j * w + i] = 1; } } return q; };
+    flood(0, -2); const inA = count(g), P2 = plain.slice(), fat = near(plain.map(v => v ? 1 : 0)); for (let i = 0; i < w; i++) for (const j of [0, h - 1]) fat[j * w + i] = 0; for (let j = 0; j < h; j++) for (const i of [0, w - 1]) fat[j * w + i] = 0;
+    const z = new Int32Array(w * h); for (let i = 0; i < z.length; i++) z[i] = fat[i] ? -1 : 0; const keep = g.slice(); g.set(z); flood(0, -2); const out = near(g.map(v => v === -2 ? 1 : 0)); let nB = 0; for (let i = 0; i < g.length; i++) { g[i] = P2[i] ? -1 : out[i] ? -2 : 0; if (!g[i]) nB++; }
+    if (nB < inA * 1.15 + 1 / (cs * cs)) g.set(keep); }
   const list = [];
   for (let i = 0; i < g.length; i++) if (!g[i]) {
     const id = list.length + 1, px = flood(i, id), area = px.length * cs * cs;
@@ -409,7 +522,7 @@ export function parseDXF(txt) {
       else if (a === 11) e.x2 = f(b); else if (a === 21) e.y2 = f(b);
       else if (a === 40) e.r = f(b); else if (a === 41) e.v41 = f(b); else if (a === 42) { e.v42 = f(b); if (cur) cur.bulge = f(b); }
       else if (a === 50) e.a0 = f(b); else if (a === 51) e.a1 = f(b); else if (a === 70) e.flag = +b;
-      else if (a === 230) e.nz = f(b);
+      else if (a === 230) e.nz = f(b); else if (a === 1) e.txt = b; else if (a === 3) e.txt0 = (e.txt0 || '') + b;
     }
     i = j;
     if (v === 'BLOCK') { block = { base: e.p[0] || { x: 0, y: 0 }, ents: [] }; blocks[e.name] = block; continue; }
@@ -417,12 +530,13 @@ export function parseDXF(txt) {
     if (v === 'POLYLINE') { e.p = []; e.k = 'LWPOLYLINE'; while (i < pr.length && !(pr[i][0] === 0 && pr[i][1] !== 'VERTEX')) { if (pr[i][0] === 0) e.p.push({ x: 0, y: 0, bulge: 0 }); const q = e.p[e.p.length - 1]; if (q) { if (pr[i][0] === 10) q.x = f(pr[i][1]); if (pr[i][0] === 20) q.y = f(pr[i][1]); if (pr[i][0] === 42) q.bulge = f(pr[i][1]); } i++; } }
     if (!e.paper) (block && sec === 'BLOCKS' ? block.ents : main).push(e);
   }
-  const out = [];
+  const out = [], texts = [];
   const emit = (e, T, layer) => {
     const lay = e.layer === '0' && layer ? layer : e.layer, P = (x, y) => [T[0] * x + T[2] * y + T[4], T[1] * x + T[3] * y + T[5]];
     const add = pts => out.push({ layer: lay, pts }), z = e.nz < 0 ? -1 : 1;
     const arc = (cx, cy, r, a, b) => { const n = Math.max(4, Math.ceil(Math.abs(b - a) / .12)), q = []; for (let k = 0; k <= n; k++) { const t = a + (b - a) * k / n; q.push(P(z * (cx + r * Math.cos(t)), cy + r * Math.sin(t))); } add(q); };
-    if (e.k === 'LINE' && e.p[0]) add([P(e.p[0].x, e.p[0].y), P(e.x2 || 0, e.y2 || 0)]);
+    if ((e.k === 'TEXT' || e.k === 'MTEXT') && e.p[0]) { const s = ((e.txt0 || '') + (e.txt || '')).replace(/\\P/g, '\n').replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '').replace(/%%[a-z]/gi, ''), hh = (e.r || 1) * Math.hypot(T[2], T[3]); s.split('\n').forEach((q, i) => { if (!q.trim()) return; const len = q.length * (e.r || 1) * .7, [x, y] = P(z * e.p[0].x + (e.k === 'TEXT' ? len / 2 : 0), e.p[0].y - (e.k === 'TEXT' ? -(e.r || 1) / 2 : (i + .5) * 1.5 * (e.r || 1))); texts.push({ s: q.trim(), x, y, size: hh, len: q.length * hh * .7 }); }); }
+    else if (e.k === 'LINE' && e.p[0]) add([P(e.p[0].x, e.p[0].y), P(e.x2 || 0, e.y2 || 0)]);
     else if (e.k === 'CIRCLE' && e.p[0]) arc(e.p[0].x, e.p[0].y, e.r, 0, 2 * Math.PI);
     else if (e.k === 'ARC' && e.p[0]) { const a = (e.a0 || 0) * Math.PI / 180; let b = (e.a1 || 0) * Math.PI / 180; if (b <= a) b += 2 * Math.PI; arc(e.p[0].x, e.p[0].y, e.r, a, b); }
     else if (e.k === 'LWPOLYLINE') {
@@ -443,5 +557,5 @@ export function parseDXF(txt) {
   const I = [1, 0, 0, 1, 0, 0]; I.d = 0;
   for (const e of main) emit(e, I, null);
   const u = { 1: .0254, 2: .3048, 4: .001, 5: .01, 6: 1, 14: .1 }[unit] || 0;
-  return { lines: out, unit: u, layers: [...new Set(out.map(l => l.layer))].sort() };
+  return { lines: out, texts, unit: u, layers: [...new Set(out.map(l => l.layer))].sort() };
 }

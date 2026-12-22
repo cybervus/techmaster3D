@@ -25,7 +25,7 @@ let MAT;
 function mats() {
   if (MAT) return MAT;
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .92, ...o });
-  MAT = { wall: std('#f6f5f2'), top: std('#1b1c1e'), base: std('#ffffff'), door: std('#b08d68', { roughness: .6 }), frame: std('#fbfbf9', { roughness: .5 }), metal: std('#8d9196', { roughness: .35, metalness: .7 }), ceil: std('#fafaf8', { side: THREE.DoubleSide }), sill: std('#c9c6bf'),
+  MAT = { wall: std('#f6f5f2'), top: std('#1b1c1e'), base: std('#ffffff'), door: std('#b08d68', { roughness: .6 }), frame: std('#fbfbf9', { roughness: .5 }), metal: std('#8d9196', { roughness: .35, metalness: .7 }), ceil: std('#fafaf8', { side: THREE.DoubleSide }), sill: std('#c9c6bf'), woodD: std('#8a6545', { roughness: .6 }), woodL: std('#c39a6b', { roughness: .55 }), white: std('#fbfbfa', { roughness: .35 }), front: std('#dfe3e4', { roughness: .45 }), linen: std('#e9e4da'), fabric: std('#6f7f91'), dark: std('#2b2d30', { roughness: .4 }), stoneT: std('#5d6063', { roughness: .35 }), shade: std('#cfd6d9', { roughness: .3 }),
     glass: new THREE.MeshStandardMaterial({ color: '#bfe0ee', transparent: true, opacity: .22, roughness: .05, depthWrite: false, side: THREE.DoubleSide }) };
   for (const k of FLOORS) MAT[k] = std('#fff', { map: TEX[k](), roughness: k === 'tile' ? .45 : .85 });
   return MAT;
@@ -46,6 +46,10 @@ class Bag {
     q(P(s0, v0, y0), P(s0, v1, y0), P(s0, v1, y1), P(s0, v0, y1), N(-1, 0), null, v1 - v0);
     q(P(s0, v1, y1), P(s1, v1, y1), P(s1, v0, y1), P(s0, v0, y1), [0, 1, 0], topMat, s1 - s0);
     if (y0 > .01) q(P(s0, v0, y0), P(s1, v0, y0), P(s1, v1, y0), P(s0, v1, y0), [0, -1, 0], null, s1 - s0);
+  }
+  oval(mat, F, cs, cv, rs, rv, y0, y1, topMat) {
+    const n = 18, P = (i, y) => { const a = i / n * 2 * Math.PI, s = cs + rs * Math.cos(a), v = cv + rv * Math.sin(a); return [F.x + F.ux * s - F.uy * v, y, F.y + F.uy * s + F.ux * v]; }, uv = [[0, 0], [1, 0], [1, 1], [0, 1]], C = [F.x + F.ux * cs - F.uy * cv, y1, F.y + F.uy * cs + F.ux * cv];
+    for (let i = 0; i < n; i++) { const a = (i + .5) / n * 2 * Math.PI, ns = Math.cos(a), nv = Math.sin(a), N = [F.ux * ns - F.uy * nv, 0, F.uy * ns + F.ux * nv]; this.quad(mat, [P(i + 1, y0), P(i, y0), P(i, y1), P(i + 1, y1)], N, uv); this.quad(topMat || mat, [P(i + 1, y1), P(i, y1), C, C], [0, 1, 0], uv); }
   }
   build(group, y) {
     const M = mats();
@@ -75,7 +79,29 @@ export function frameOf(q, m) {
 }
 
 // f: этаж {walls, mpp, height, ...}; R: rooms(); roomMat(room)->имя материала
-export function buildFloor(f, R, roomMat, y0, under) {
+// ---- мебель: простые объёмы. Локально: s вдоль ширины, v от спинки к лицу ----
+function furnish(bag, o, m, H, solids) {
+  const w = o.w * m, d = o.d * m, x = o.x * m, y = o.y * m, F = [{ x: x - w / 2, y: y - d / 2, ux: 1, uy: 0 }, { x: x + d / 2, y: y - w / 2, ux: 0, uy: 1 }, { x: x + w / 2, y: y + d / 2, ux: -1, uy: 0 }, { x: x - d / 2, y: y + w / 2, ux: 0, uy: -1 }][o.rot % 4];
+  const B = (mt, a, b, c, e, y0, y1, top) => bag.box(mt, F, a, b, c, e, y0, y1, top), O = (mt, cs, cv, rs, rv, y0, y1, top) => bag.oval(mt, F, cs, cv, rs, rv, y0, y1, top); let h = .8;
+  const legs = (t, k = .05) => { for (const a of [.03, w - .03 - k]) for (const c of [.03, d - .03 - k]) B('woodD', a, a + k, c, c + k, 0, t); };
+  switch (o.type) {
+    case 'bed': { h = .55; B('woodD', 0, w, 0, .06, 0, 1); B('woodD', 0, w, .06, d, .08, .3); B('linen', .03, w - .03, .08, d - .03, .3, .52); B('fabric', .02, w - .02, d * .36, d - .01, .3, .55); const n = w > 1.25 ? 2 : 1, g = .08, pw = (w - g * (n + 1)) / n; for (let i = 0; i < n; i++) B('white', g + i * (pw + g), g + i * (pw + g) + pw, .12, .5, .52, .63); break; }
+    case 'sofa': { h = .75; const a = Math.min(.2, w * .12); B('fabric', 0, w, 0, d, .1, .42); B('fabric', 0, w, 0, .22, .42, .82); B('fabric', 0, a, .22, d, .42, .6); B('fabric', w - a, w, .22, d, .42, .6); const n = Math.max(1, Math.round((w - 2 * a) / .75)), q = (w - 2 * a) / n; for (let i = 0; i < n; i++) B('linen', a + i * q + .015, a + (i + 1) * q - .015, .22, d - .02, .42, .5); break; }
+    case 'table': h = Math.min(w, d) < .6 && Math.max(w, d) < 1.1 ? .45 : .75; B('woodL', 0, w, 0, d, h - .04, h); legs(h - .04); break;
+    case 'chair': h = .5; B('woodL', 0, w, 0, d, .42, .46); legs(.42, .04); B('woodL', 0, w, 0, .04, .46, .9); break;
+    case 'wardrobe': { h = Math.min(2.2, H - .1); B('white', 0, w, 0, d - .02, 0, h); const n = Math.max(1, Math.round(w / .55)); for (let i = 0; i < n; i++) { B('front', w * i / n + .006, w * (i + 1) / n - .006, d - .02, d, .06, h - .02); B('metal', w * (i + (i % 2 ? .1 : .9)) / n - .01, w * (i + (i % 2 ? .1 : .9)) / n + .01, d, d + .025, .95, 1.15); } break; }
+    case 'counter': { h = .9; B('white', 0, w, 0, d - .04, .1, .86); B('dark', .02, w - .02, .02, d - .1, 0, .1); B('stoneT', 0, w, 0, d, .86, .9); const n = Math.max(1, Math.round(w / .6)); for (let i = 0; i < n; i++) { B('front', w * i / n + .005, w * (i + 1) / n - .005, d - .04, d - .02, .12, .85); B('metal', w * (i + .3) / n, w * (i + .7) / n, d - .02, d, .77, .785); } break; }
+    case 'stove': h = .9; B('white', 0, w, 0, d - .02, 0, .89); B('dark', .02, w - .02, .02, d - .03, .89, .905); B('dark', .05, w - .05, d - .02, d, .2, .7); for (const a of [.3, .7]) for (const c of [.3, .7]) O('metal', w * a, d * c, w * .13, d * .13, .905, .915); break;
+    case 'sink': h = .85; if (o.over) { O('white', w / 2, d / 2, w * .46, d * .44, .9, .93, 'shade'); } else { B('white', w * .38, w * .62, 0, d * .4, 0, .72); B('white', 0, w, 0, d, .72, .85); O('shade', w / 2, d * .56, w * .36, d * .32, .85, .853); } B('metal', w / 2 - .015, w / 2 + .015, .03, .17, o.over ? 1.05 : .98, o.over ? 1.08 : 1.01); B('metal', w / 2 - .015, w / 2 + .015, .03, .06, .85, 1.08); break;
+    case 'toilet': h = .75; B('white', w * .06, w * .94, 0, d * .27, .38, .8); O('white', w / 2, d * .62, w * .36, d * .34, 0, .38); O('white', w / 2, d * .62, w * .46, d * .38, .36, .43, 'linen'); break;
+    case 'bath': h = .58; B('white', 0, w, 0, .07, 0, .58); B('white', 0, w, d - .07, d, 0, .58); B('white', 0, .08, .07, d - .07, 0, .58); B('white', w - .08, w, .07, d - .07, 0, .58); B('shade', .08, w - .08, .07, d - .07, .1, .16); B('metal', .06, .1, d / 2 - .02, d / 2 + .02, .58, .74); break;
+    case 'shower': h = 2; B('white', 0, w, 0, d, 0, .1, 'shade'); B('glass', 0, w, d - .012, d, .1, 2); B('glass', w - .012, w, 0, d, .1, 2); B('metal', w * .5 - .012, w * .5 + .012, .02, .045, 1, 2.1); B('metal', w * .5 - .1, w * .5 + .1, .05, .25, 2.08, 2.1); break;
+    case 'stairs': { const n = o.n || 10, r = Math.min(.18, H / n), q = d / n; for (let i = 0; i < n; i++) B('woodL', 0, w, i * q, (i + 1) * q, 0, r * (n - i)); return; }
+  }
+  if (h > .3) solids.push({ F, a: 0, b: w, ht: d / 2, vc: d / 2 });
+}
+
+export function buildFloor(f, R, roomMat, y0, under, objs = []) {
   const g = new THREE.Group(), bag = new Bag(), H = f.height, solids = [];
   for (const q of f.walls) {
     const F = frameOf(q, f.mpp), ht = F.t / 2;
@@ -109,6 +135,7 @@ export function buildFloor(f, R, roomMat, y0, under) {
     }
     solid(s, F.l);
   }
+  for (const o of objs) furnish(bag, o.type === 'sink' && objs.some(q => q.type === 'counter' && Math.abs(q.x - o.x) < (q.rot % 2 ? q.d : q.w) / 2 && Math.abs(q.y - o.y) < (q.rot % 2 ? q.w : q.d) / 2) ? { ...o, over: 1 } : o, f.mpp, H, solids);
   // пол и потолок
   const ceil = new Bag(), up = [0, 1, 0], fq = (b, m, x0, z0, x1, z1, y) => b.quad(m, [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]], up, [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]);
   if (R) {
@@ -189,11 +216,11 @@ export class Viewer {
   place(x, z, yaw) { const f = this.floors[this.cur]; this.p.x = x; this.p.z = z; if (yaw != null) this.p.yaw = yaw; this.p.pitch = 0; if (f) this.collide(); this.dirty = 1; }
   collide() {
     const f = this.floors[this.cur], r = .22; if (!f) return; let x = this.p.x - f.off.x, z = this.p.z - f.off.z;
-    for (let n = 0; n < 4; n++) for (const { F, a, b, ht } of this.solids) {
-      const dx = x - F.x, dz = z - F.y, s = dx * F.ux + dz * F.uy, v = dz * F.ux - dx * F.uy; if (s < a - r || s > b + r || Math.abs(v) > ht + r) continue;
+    for (let n = 0; n < 4; n++) for (const { F, a, b, ht, vc = 0 } of this.solids) {
+      const dx = x - F.x, dz = z - F.y, s = dx * F.ux + dz * F.uy, v = dz * F.ux - dx * F.uy - vc; if (s < a - r || s > b + r || Math.abs(v) > ht + r) continue;
       const cs = Math.max(a, Math.min(b, s)), cv = Math.max(-ht, Math.min(ht, v)); let ns = s, nv = v; const ex = s - cs, ey = v - cv, d = Math.hypot(ex, ey);
       if (d > r) continue; if (d > 1e-6) { ns = cs + ex / d * r; nv = cv + ey / d * r; } else { const o = [ht - v, v + ht, b - s, s - a], k = o.indexOf(Math.min(...o)); if (k === 0) nv = ht + r; else if (k === 1) nv = -ht - r; else if (k === 2) ns = b + r; else ns = a - r; }
-      x = F.x + F.ux * ns - F.uy * nv; z = F.y + F.uy * ns + F.ux * nv;
+      nv += vc; x = F.x + F.ux * ns - F.uy * nv; z = F.y + F.uy * ns + F.ux * nv;
     }
     this.p.x = x + f.off.x; this.p.z = z + f.off.z;
   }

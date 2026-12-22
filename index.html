@@ -3,7 +3,7 @@
 <title>Techmaster 3D: plandan 3D maketə</title>
 <meta name="description" content="Planı yükləyin, divarlar və qapılar tapılsın, otaqlarda 3D gəzin. PNG, JPG, PDF, DXF.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="vendor/font/font.css?v=883daee2">
+<link rel="stylesheet" href="vendor/font/font.css?v=8531b63b">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a1b1d);--ink:light-dark(#141517,#f1f1ee);--mut:light-dark(#5f6368,#a5a9ad);--line:light-dark(#d5d7d8,#3a3c3f);--soft:light-dark(#eef0f0,#292b2e);--table:light-dark(#c9cfd1,#101112);--acc:#ff5a1f;--accink:#170700;--sh:0 3px 14px #0003}
@@ -67,8 +67,8 @@ h2{font-size:17px;margin:0 0 10px;font-weight:600}
 #stage>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .card,.dock,.fl button,.hist{background:var(--bg);box-shadow:var(--sh);border-radius:12px}
 .dock{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:4px;padding:6px;max-width:calc(100% - 16px)}.dock button{background:none;white-space:nowrap}.dock button[aria-pressed=true]{background:var(--ink)}.dock button.go{background:var(--acc)}
-#tools button{flex-direction:column;gap:1px;font-size:13px;padding:5px 6px;min-width:66px;min-height:54px}
-#bar{position:absolute;left:50%;transform:translateX(-50%);top:12px;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;max-width:calc(100% - 220px);width:max-content}#bar p{margin:0;line-height:1.3;padding-right:8px}#bar b{display:block}#bar span{font-size:14px;color:var(--mut)}#bar button{white-space:nowrap}
+#tools button{flex-direction:column;gap:1px;font-size:13px;padding:5px 6px;min-width:62px;min-height:54px}
+#bar{position:absolute;left:50%;transform:translateX(-50%);top:12px;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;max-width:calc(100% - 220px);width:max-content}#bar p{margin:0;line-height:1.3;padding-right:8px}#bar b{display:block;white-space:nowrap}#bar span{font-size:14px;color:var(--mut)}#bar button{white-space:nowrap}
 .fl{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:150px}.fl button{max-width:100%;overflow:hidden;text-overflow:ellipsis}.fl button[aria-pressed=true]{background:var(--ink)}
 .hist{position:absolute;left:12px;bottom:14px;display:flex}
 #tip,#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:92px;background:#141517ea;color:#fff;border-radius:10px;padding:9px 16px;font-size:15px;width:max-content;max-width:min(560px,calc(100% - 32px));text-align:center;pointer-events:none}#toast{bottom:142px;background:var(--acc);color:var(--accink);font-weight:500;z-index:9}.walk #tip{bottom:22px}
@@ -113,9 +113,9 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
     <section id="sSel"><h2 id="selT"></h2><div id="selB"></div></section>
     <section id="sScale"><h2 data-t="scale"></h2><label><span data-t="realLen"></span><input type="number" id="scV" step="0.01" min="0.05" inputmode="decimal"></label><button class="go wide" id="scOk" data-t="apply"></button></section>
     <div id="sSet">
-      <section id="sRec"><h2 data-t="recog"></h2>
+      <section id="sRec"><h2 data-t="recog"></h2><p id="readT" class="mut" style="margin:0 0 10px"></p>
         <div id="layBox" hidden><label style="margin:0" data-t="layers"></label><div id="layers"></div></div>
-        <label><span data-t="style"></span><select id="style"><option value="auto" data-t="sAuto"></option><option value="solid" data-t="sSolid"></option><option value="hollow" data-t="sHollow"></option><option value="hatch" data-t="sHatch"></option></select></label>
+        <label><span data-t="style"></span><select id="style"><option value="auto" data-t="sAuto"></option><option value="solid" data-t="sSolid"></option><option value="hollow" data-t="sHollow"></option><option value="hatch" data-t="sHatch"></option><option value="line" data-t="sLine"></option></select></label>
         <label><span data-t="sens"></span><input type="range" id="sens" min="0.5" max="2.5" step="0.1"></label>
         <label><span data-t="thr"></span><input type="range" id="thr" min="40" max="240" step="5"></label>
         <button class="wide" id="reg" data-t="region"></button>
@@ -124,10 +124,10 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
         <label><span data-t="height"></span><input type="number" id="fH" step="0.1" min="2" max="12"></label>
         <div class="row" id="lx"><label><span data-t="dx"></span><input type="number" id="fX" step="0.1"></label><label><span data-t="dy"></span><input type="number" id="fZ" step="0.1"></label></div>
         <button class="wide" id="fDel" data-t="fDel"></button></section>
-      <section><h2 data-t="viewH"></h2><label class="ck"><input type="checkbox" id="under"> <span data-t="under"></span></label><label><span data-t="eye"></span><input type="number" id="eye" step="0.05" min="0.5" max="3"></label></section>
+      <section><h2 data-t="viewH"></h2><label class="ck"><input type="checkbox" id="objs" checked> <span data-t="showObjs"></span></label><label class="ck"><input type="checkbox" id="under"> <span data-t="under"></span></label><label><span data-t="eye"></span><input type="number" id="eye" step="0.05" min="0.5" max="3"></label></section>
     </div>
   </aside>
   <div id="toast" role="status" hidden></div><div id="busy" data-t="load3d">3D yüklənir…</div><div id="drop" hidden data-t="dropHere"></div>
 </main>
-<script type="module" src="app.js?v=883daee2"></script>
+<script type="module" src="app.js?v=8531b63b"></script>
 </body></html>
