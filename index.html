@@ -3,7 +3,7 @@
 <title>Techmaster 3D: plandan 3D maketə</title>
 <meta name="description" content="Planı yükləyin, divarlar və qapılar tapılsın, otaqlarda 3D gəzin. PNG, JPG, PDF, DXF.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="vendor/font/font.css?v=a9f55d04">
+<link rel="stylesheet" href="vendor/font/font.css?v=8a80ea50">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a1b1d);--ink:light-dark(#141517,#f1f1ee);--mut:light-dark(#5f6368,#a5a9ad);--line:light-dark(#d5d7d8,#3a3c3f);--soft:light-dark(#eef0f0,#292b2e);--table:light-dark(#c9cfd1,#101112);--acc:#ff5a1f;--accink:#170700;--sh:0 3px 14px #0003}
@@ -112,7 +112,7 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
     <div class="hist" data-in="plan orbit"><button class="ic" id="undo" data-l="undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="ic" id="redo" data-l="redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button class="ic" id="fit" data-l="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
     <div id="where" data-in="walk"></div><canvas id="map" data-in="walk" data-l="mapL"></canvas>
     <div id="joy" data-in="walk" data-l="joyL"><i></i></div>
-    <div class="dock" data-in="orbit"><button class="go" id="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-t="add"></span></button><button id="top" data-t="top"></button><button id="lab" aria-pressed="true" data-t="labels"></button><button id="enter" data-t="enter"></button></div>
+    <div class="dock" data-in="orbit"><button class="go" id="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-t="add"></span></button><button id="top" data-t="top"></button><button id="out" aria-pressed="false" data-t="out"></button><button id="lab" aria-pressed="true" data-t="labels"></button><button id="enter" data-t="enter"></button></div>
     <div data-in="walk" id="wb"><button id="lock" data-t="lock"></button><button class="go" id="add2"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-t="add"></span></button></div>
     <div id="cross" data-in="walk"></div><div id="fmenu" class="card" hidden></div>
     <div id="hud" class="card" hidden>
@@ -147,10 +147,10 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
         <label><span data-t="height"></span><input type="number" id="fH" step="0.1" min="2" max="12"></label>
         <div class="row" id="lx"><label><span data-t="dx"></span><input type="number" id="fX" step="0.1"></label><label><span data-t="dy"></span><input type="number" id="fZ" step="0.1"></label></div>
         <button class="wide" id="fDel" data-t="fDel"></button></section>
-      <section><h2 data-t="viewH"></h2><label class="ck"><input type="checkbox" id="objs" checked> <span data-t="showObjs"></span></label><label class="ck" id="dimL"><input type="checkbox" id="dimC"> <span data-t="showDims"></span></label><label class="ck" id="underL"><input type="checkbox" id="under"> <span data-t="under"></span></label><label><span data-t="eye"></span><input type="number" id="eye" step="0.05" min="0.5" max="3"></label></section>
+      <section><h2 data-t="viewH"></h2><label class="ck"><input type="checkbox" id="objs" checked> <span data-t="showObjs"></span></label><label class="ck"><input type="checkbox" id="fovC" checked> <span data-t="showFov"></span></label><label class="ck" id="dimL"><input type="checkbox" id="dimC"> <span data-t="showDims"></span></label><label class="ck" id="underL"><input type="checkbox" id="under"> <span data-t="under"></span></label><label><span data-t="eye"></span><input type="number" id="eye" step="0.05" min="0.5" max="3"></label></section>
     </div>
   </aside>
   <div id="toast" role="status" hidden></div><div id="busy" data-t="load3d">3D yüklənir…</div><div id="drop" hidden data-t="dropHere"></div>
 </main>
-<script type="module" src="app.js?v=a9f55d04"></script>
+<script type="module" src="app.js?v=8a80ea50"></script>
 </body></html>
