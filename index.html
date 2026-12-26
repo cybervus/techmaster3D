@@ -3,7 +3,7 @@
 <title>Techmaster 3D: plandan 3D maketə</title>
 <meta name="description" content="Planı yükləyin, divarlar və qapılar tapılsın, otaqlarda 3D gəzin. PNG, JPG, PDF, DXF.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="vendor/font/font.css?v=8a80ea50">
+<link rel="stylesheet" href="vendor/font/font.css?v=ff4eaee6">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a1b1d);--ink:light-dark(#141517,#f1f1ee);--mut:light-dark(#5f6368,#a5a9ad);--line:light-dark(#d5d7d8,#3a3c3f);--soft:light-dark(#eef0f0,#292b2e);--table:light-dark(#c9cfd1,#101112);--acc:#ff5a1f;--accink:#170700;--sh:0 3px 14px #0003}
@@ -146,11 +146,11 @@ aside{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56%;border-radius:1
       <section><h2 data-t="floor"></h2><label><span data-t="fName"></span><input type="text" id="fName" maxlength="40"></label>
         <label><span data-t="height"></span><input type="number" id="fH" step="0.1" min="2" max="12"></label>
         <div class="row" id="lx"><label><span data-t="dx"></span><input type="number" id="fX" step="0.1"></label><label><span data-t="dy"></span><input type="number" id="fZ" step="0.1"></label></div>
-        <button class="wide" id="fDel" data-t="fDel"></button></section>
+        <label class="ck"><input type="checkbox" id="fB"> <span data-t="below"></span></label><button class="wide" id="fDel" data-t="fDel"></button></section>
       <section><h2 data-t="viewH"></h2><label class="ck"><input type="checkbox" id="objs" checked> <span data-t="showObjs"></span></label><label class="ck"><input type="checkbox" id="fovC" checked> <span data-t="showFov"></span></label><label class="ck" id="dimL"><input type="checkbox" id="dimC"> <span data-t="showDims"></span></label><label class="ck" id="underL"><input type="checkbox" id="under"> <span data-t="under"></span></label><label><span data-t="eye"></span><input type="number" id="eye" step="0.05" min="0.5" max="3"></label></section>
     </div>
   </aside>
   <div id="toast" role="status" hidden></div><div id="busy" data-t="load3d">3D yüklənir…</div><div id="drop" hidden data-t="dropHere"></div>
 </main>
-<script type="module" src="app.js?v=8a80ea50"></script>
+<script type="module" src="app.js?v=ff4eaee6"></script>
 </body></html>

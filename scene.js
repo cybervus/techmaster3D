@@ -1,7 +1,7 @@
 // 3D: построение этажа из стен и проёмов, свет, макет и прогулка от первого лица.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { ITEM, OPS, SLAB, itemFrame, itemH, itemZ, wallH, spiral, spiralAt, stairsOf, isCam, fovPoly } from './items.js?v=8a80ea50';
+import { ITEM, OPS, SLAB, itemFrame, itemH, itemZ, wallH, spiral, lstair, spiralAt, stairsOf, isCam, fovPoly } from './items.js?v=ff4eaee6';
 
 export const DOOR_H = 2.1;
 export const FLOORS = ['wood', 'wood2', 'tile', 'marble', 'stone', 'carpet'];
@@ -102,6 +102,15 @@ function stair(bag, o, m, H) {
     const c = (a + b) / 2, e = .012; for (const k of [.05, wd - .05]) bag.prism('metal', [at(c - e, k - e), at(c + e, k - e), at(c + e, k + e), at(c - e, k + e)], y, y + .88);
   }
 }
+// угловая лестница: марш вдоль s у передней стороны, площадка в углу, второй марш к задней
+function angled(bag, o, m, H) {
+  const { F, wd, a, b, k } = lstair(o, m), n = o.n || 28, T = H + SLAB, W = (s, v, h = 0) => [F.x + F.ux * s - F.uy * v, F.y + F.uy * s + F.ux * v, h], n1 = Math.max(1, Math.round(n * k)), n2 = Math.max(1, n - n1), D = F.d;
+  const box = (s0, s1, v0, v1, y) => { const P = [W(s0, v0), W(s1, v0), W(s1, v1), W(s0, v1)]; bag.prism('white', P, Math.max(0, y - .34), y - .04); bag.prism('woodL', P, y - .04, y); };
+  const rail = (s0, v0, s1, v1, h0, h1) => { const l = Math.hypot(s1 - s0, v1 - v0), e = .025, x = (v1 - v0) / l * e, y = (s1 - s0) / l * e; bag.prism('woodD', [W(s0 - x, v0 - y, h0), W(s1 - x, v1 - y, h1), W(s1 + x, v1 + y, h1), W(s0 + x, v0 + y, h0)], .9, .96); const c = Math.max(1, Math.round(l / .5)); for (let i = 0; i <= c; i++) { const s = s0 + (s1 - s0) * i / c, v = v0 + (v1 - v0) * i / c, h = h0 + (h1 - h0) * i / c; bag.prism('metal', [W(s - .012, v - .012), W(s + .012, v - .012), W(s + .012, v + .012), W(s - .012, v + .012)], h, h + .9); } };
+  for (let i = 0; i < n1; i++) box(a * i / n1, a * (i + 1) / n1, b, D, T * k * (i + 1) / n1);
+  box(a, F.w, b, D, T * k); for (let i = 0; i < n2; i++) box(a, F.w, b * (n2 - i - 1) / n2, b * (n2 - i) / n2, T * (k + (1 - k) * (i + 1) / n2));
+  rail(0, b + .05, a, b + .05, .05, T * k); rail(a + .05, b, a + .05, 0, T * k, T);
+}
 // зона обзора: веер на полу и лучи от объектива
 function zone(bag, f, o) {
   const P = fovPoly(f, o), m = f.mpp, x = o.x * m, y = o.y * m, h = itemZ(o, f.height) + .04; for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]]; bag.quad('fov', [[x, .035, y], [a[0], .035, a[1]], [b[0], .035, b[1]], [b[0], .035, b[1]]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]); bag.quad('fov2', [[x, h, y], [a[0], .04, a[1]], [b[0], .04, b[1]], [b[0], .04, b[1]]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
@@ -150,6 +159,10 @@ function furnish(bag, o, m, H, solids) {
     case 'sensor': B('white', 0, w, 0, d, 0, .12); B('shade', w * .15, w * .85, d, d + .004, .02, .07); break;
     case 'intercom': B('white', 0, w, 0, d, 0, .17); B('screen', .02, w * .72, d, d + .003, .02, .15); B('metal', w * .8, w * .92, d, d + .003, .06, .11); break;
     case 'cstairs': stair(bag, o, m, H); return;
+    case 'lstairs': angled(bag, o, m, H); return;
+    case 'billiard': B('woodD', 0, w, 0, d, .62, .8); B('leaf', .1, w - .1, .1, d - .1, .8, .81); for (const [a, b, c, e] of [[0, w, 0, .1], [0, w, d - .1, d], [0, .1, .1, d - .1], [w - .1, w, .1, d - .1]]) B('woodD', a, b, c, e, .8, .85); for (const a of [.12, w - .27]) for (const c of [.12, d - .27]) B('woodD', a, a + .15, c, c + .15, 0, .62); for (let i = 0; i < 9; i++) O(['white', 'art', 'dark', 'fabric'][i % 4], w * (.25 + (i * 7 % 9) * .06), d * (.25 + (i * 4 % 9) * .06), .03, .03, .81, .865); break;
+    case 'football': B('woodD', 0, w, 0, d, .6, .9); B('leaf', .06, w - .06, .06, d - .06, .9, .901); legs(.6, .08); for (let i = 0; i < 6; i++) { const a = w * (i + 1) / 7; B('metal', a - .008, a + .008, -.18, d + .18, .93, .946); for (let j = 1; j < 4; j++) B(i % 2 ? 'art' : 'fabric', a - .02, a + .02, d * j / 4 - .03, d * j / 4 + .03, .9, 1.0); } break;
+    case 'bowling': { const n = Math.max(1, Math.round(d / 1.7)), q = d / n; for (let i = 0; i < n; i++) { const c = i * q; B('dark', 0, w, c, c + q, 0, .05); B('woodL', 0, w, c + .25, c + q - .25, .05, .09); for (let r = 0; r < 4; r++) for (let j = 0; j <= r; j++) { const x = w - 2.2 + r * .24, y = c + q / 2 + (j - r / 2) * .27; O('white', x, y, .055, .055, .09, .32); O('white', x, y, .032, .032, .32, .47); O('art', x, y, .034, .034, .36, .39); } } h = 0; break; }
     case 'column': B('wall', 0, w, 0, d, 0, dh, z + dh * ky < H - .05 ? 'wall' : 'top'); break;
   }
   if (h > .3 && z < 1.6) solids.push({ F, a: 0, b: w, ht: d / 2, vc: d / 2 });
@@ -169,7 +182,7 @@ export function buildWalls(f, R, y0, under, tint) {
     let s = 0; const fr = f.frames === 'dark' ? 'dark' : 'frame';
     const solid = (a, b) => { if (b - a < .002) return; bag.box('wall', F, a, b, -ht, ht, 0, H, q.low ? 'wall' : 'top', sd); if (q.green && ht > .15) bag.box('leaf', F, a, b, -ht + .07, ht - .07, H, H + .22);
       if (q.rail) { const n = Math.max(1, Math.round((b - a) / 1.4)); bag.box('glass', F, a, b, -.006, .006, H + .03, q.rail - .03); bag.box('metal', F, a, b, -.025, .025, q.rail - .04, q.rail); for (let i = 0; i <= n; i++) { const c = a + (b - a - .03) * i / n; bag.box('metal', F, c, c + .03, -.015, .015, H, q.rail - .04); } }
-      if (H > .3) bag.box('base', F, a, b, -ht - .012, ht + .012, 0, .08); solids.push({ F, a, b, ht }); };
+      if (H > .3) bag.box('base', F, a, b, -ht - .012, ht + .012, 0, .08); solids.push({ F, a, b, ht, H }); };
     for (const o of ops) {
       if (o.a < s) o.a = s; if (o.b <= o.a) continue;
       solid(s, o.a); s = o.b; const w = o.b - o.a;
@@ -235,7 +248,9 @@ export function buildFloor(f, R, roomMat, y0, under, objs = [], tint, hole = [])
     } else { fq(bag, 'stone', R.x0, R.y0, R.x1, R.y1, 0); fq(ceil, 'ceil', R.x0, R.y0, R.x1, R.y1, H); }
     if (under && closed) rects(R, p => R.g[p] !== -2 && !cut(hole, p) ? 1 : 0, (k, ...a) => fq(ceil, 'ceil', ...a, -under + .015));
     g.userData.closed = closed;
-    for (const S of hole) { // торец перекрытия вокруг проёма
+    const guard = W.solids; for (const S of hole) { // торец перекрытия вокруг проёма
+      if (S.kind === 'L') { const { F, a, b } = S, w = F.w, e = .02, K = (s0, s1, v0, v1) => bag.box('white', F, s0, s1, v0, v1, -SLAB, -.002); K(a - e, a, 0, b); K(w, w + e, 0, b); K(a - e, w + e, b, b + e); K(a - e, w + e, -e, 0);
+        const r = (s0, s1, v0, v1) => { bag.box('glass', F, s0, s1, v0, v1, .05, 1); bag.box('metal', F, s0 - .015, s1 + .015, v0 - .015, v1 + .015, 1, 1.05); guard.push({ F, a: s0, b: s1, ht: (v1 - v0) / 2 + .02, vc: (v0 + v1) / 2, H: 1 }); }; r(a - .05, a - .04, 0, b); r(a - .05, w, b + .04, b + .05); continue; }
       const { F, R: Q, rm, A, L, wd } = S, W = (s, v) => { if (S.flip) v = F.d - v; return [F.x + F.ux * s - F.uy * v, F.y + F.uy * s + F.ux * v]; }, at = (u, r) => u <= A ? W(F.w - u, Q - r) : u >= L - A ? W(Q + u - (L - A), Q + r) : W(Q - r * Math.sin((u - A) / rm), Q - r * Math.cos((u - A) / rm)), N = 48, u0 = S.cov * L;
       for (const [r, k] of [[Q, .02], [Q - wd, -.02]]) for (let i = 0; i < N; i++) { const a = u0 + (L - u0) * i / N, b = u0 + (L - u0) * (i + 1) / N; bag.prism('white', [at(a, r), at(b, r), at(b, r + k), at(a, r + k)], -SLAB, -.002); }
       for (const u of [u0, L]) if (u > 0) { const d = u === L ? .02 : -.02; bag.prism('white', [at(u, Q), at(u, Q - wd), at(u + d, Q - wd), at(u + d, Q)], -SLAB, -.002); }
@@ -260,7 +275,7 @@ export class Viewer {
     const s = this.scene = new THREE.Scene(); s.background = new THREE.Color('#cfdde6'); s.fog = new THREE.Fog('#cfdde6', 60, 260);
     s.add(this.hemi = new THREE.HemisphereLight('#ffffff', '#ece9e4', 1.9)); const fill = this.fill = new THREE.DirectionalLight('#dfe9ff', .7); fill.position.set(3, 2.2, -6); s.add(fill); const fill2 = new THREE.DirectionalLight('#ffffff', .35); fill2.position.set(6, -3, 2); s.add(fill2);
     const sun = this.sun = new THREE.DirectionalLight('#fff1d8', 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; s.add(sun, sun.target);
-    const gr = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: '#c3c8ca', roughness: 1 })); gr.rotation.x = -Math.PI / 2; gr.position.y = -.05; gr.receiveShadow = true; s.add(gr);
+    const gr = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: '#c3c8ca', roughness: 1 })); gr.rotation.x = -Math.PI / 2; gr.position.y = -.05; gr.receiveShadow = true; s.add(gr); this.gr = gr;
     this.world = new THREE.Group(); s.add(this.world); this.labels = new THREE.Group(); s.add(this.labels);
     this.cam = new THREE.PerspectiveCamera(50, 1, .05, 600); this.orbit = new OrbitControls(this.cam, canvas); this.orbit.enableDamping = true; this.orbit.maxPolarAngle = 1.5; this.orbit.addEventListener('change', () => this.dirty = 1);
     this.mode = 'orbit'; this.eye = 1.65; this.p = { x: 0, z: 0, yaw: 0, pitch: 0 }; this.keys = new Set(); this.stick = { x: 0, y: 0 }; this.floors = []; this.cur = 0; this.solids = []; this.dirty = 1; this.on = false; this.bob = 0;
@@ -285,6 +300,9 @@ export class Viewer {
   // list: [{group, y, h, R, names, off:{x,z}}]
   setWorld(list, cur) {
     this.world.traverse(o => o.geometry?.dispose()); this.world.clear(); this.floors = list; for (const f of list) { f.group.position.set(f.off.x, 0, f.off.z); this.world.add(f.group); }
+    const pit = list.filter(f => f.y < -.1 && f.R), S = new THREE.Shape([[-450, -450], [450, -450], [450, 450], [-450, 450]].map(p => new THREE.Vector2(...p))); // вырез в земле под подвал
+    if (pit.length) { const m = (k, fn) => fn(...pit.map(f => f.R[k] + (k[0] === 'x' ? f.off.x : f.off.z))), [a, b, c, d] = [m('x0', Math.min), m('x1', Math.max), m('y0', Math.min), m('y1', Math.max)]; S.holes.push(new THREE.Path([[a, -c], [a, -d], [b, -d], [b, -c]].map(p => new THREE.Vector2(...p)))); }
+    this.gr.geometry.dispose(); this.gr.geometry = new THREE.ShapeGeometry(S);
     this.labels.traverse(o => { if (o.material) { o.material.map?.dispose(); o.material.dispose(); } }); this.labels.clear(); this.setFloor(cur);
     const b = this.bounds(), r = Math.max(b.w, b.d, 6) * .75 + b.top, s = this.sun; s.position.set(b.cx - r * .9, r * 1.5, b.cz + r * .75); s.target.position.set(b.cx, 0, b.cz); Object.assign(s.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .1, far: r * 4 }); s.shadow.camera.updateProjectionMatrix();
   }
@@ -321,15 +339,15 @@ export class Viewer {
   }
   frame(top) {
     if (this.full) { this.full = false; this.show(); }
-    const b = this.bounds(), asp = this.cam.aspect || 1, y = this.floors[this.cur]?.y || 0; let d = Math.max(b.d * 1.25, b.w / Math.min(asp, 1.7) * 1.1, 5) * 1.36 + 1.8 + y * 1.1; d *= this.roomy ? 1.14 : 1.1;
-    this.orbit.target.set(b.cx, y * .5 + .4, b.cz); this.cam.position.set(b.cx + (top ? 0 : -d * .2), y + d * (top ? 1.05 : .98), b.cz + (top ? .01 : d * .46)); this.orbit.update(); this.dirty = 1;
+    const b = this.bounds(), asp = this.cam.aspect || 1, y = this.floors[this.cur]?.y || 0; let d = Math.max(b.d * 1.25, b.w / Math.min(asp, 1.7) * 1.1, 5) * 1.36 + 1.8 + Math.max(0, y) * 1.1; d *= this.roomy ? 1.14 : 1.1;
+    this.orbit.target.set(b.cx, (y < 0 ? y : y * .5) + .4, b.cz); this.cam.position.set(b.cx + (top ? 0 : -d * .2), y + d * (top ? 1.05 : .98), b.cz + (top ? .01 : d * .46)); this.orbit.update(); this.dirty = 1;
   }
   place(x, z, yaw) { const f = this.floors[this.cur]; this.p.x = x; this.p.z = z; if (yaw != null) this.p.yaw = yaw; this.p.pitch = 0; this.fy = f?.y ?? 0; this.vy = null; if (f) this.collide(); this.dirty = 1; }
   // высота опоры под точкой: перекрытия и ступени; null - шагнуть нельзя
   ground(x, z, y) {
     let best = null; const put = (h, i) => { if (h <= y + .5 && (!best || h > best.h)) best = { h, i }; };
     for (let i = 0; i < this.floors.length; i++) { const f = this.floors[i], dn = this.floors[i - 1], X = x - f.off.x, Z = z - f.off.z, v = f.R ? f.R.at(X, Z) : -2; if (Math.abs(f.y - y) > 7) continue;
-      if ((i ? v !== -2 : true) && !(dn && (dn.st || []).some(S => spiralAt(S, x - dn.off.x, z - dn.off.z) > S.cov))) put(f.y, i);
+      if ((f.y > -.01 && !(dn && dn.y > -.01) ? true : v !== -2) && !(dn && (dn.st || []).some(S => spiralAt(S, x - dn.off.x, z - dn.off.z) > S.cov))) put(f.y, i);
       for (const S of f.st || []) { const u = spiralAt(S, X, Z); if (u < 0) continue; const h = f.y + (f.h + SLAB) * u; if (h > y + .5 && h - .34 < y + 1.8) return null; put(h, i); } }
     return best && best.h > y - .5 ? best : null;
   }
@@ -339,7 +357,8 @@ export class Viewer {
   }
   collide() {
     const f = this.floors[this.cur], r = .22; if (!f) return; let x = this.p.x - f.off.x, z = this.p.z - f.off.z;
-    for (let n = 0; n < 4; n++) for (const { F, a, b, ht, vc = 0 } of this.solids) {
+    for (let n = 0; n < 4; n++) for (const { F, a, b, ht, vc = 0, H } of this.solids) {
+      if (H && this.fy != null && this.fy - f.y > H - .05) continue; // стена ниже ступени, на которой стоим
       const dx = x - F.x, dz = z - F.y, s = dx * F.ux + dz * F.uy, v = dz * F.ux - dx * F.uy - vc; if (s < a - r || s > b + r || Math.abs(v) > ht + r) continue;
       const cs = Math.max(a, Math.min(b, s)), cv = Math.max(-ht, Math.min(ht, v)); let ns = s, nv = v; const ex = s - cs, ey = v - cv, d = Math.hypot(ex, ey);
       if (d > r) continue; if (d > 1e-6) { ns = cs + ex / d * r; nv = cv + ey / d * r; } else { const o = [ht - v, v + ht, b - s, s - a], k = o.indexOf(Math.min(...o)); if (k === 0) nv = ht + r; else if (k === 1) nv = -ht - r; else if (k === 2) ns = b + r; else ns = a - r; }

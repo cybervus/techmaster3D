@@ -6,8 +6,8 @@ const I = (g, w, d, h, m = 'f', z = 0) => ({ g, w, d, h, m, z });
 export const ITEM = {
   bed: I('room', 1.6, 2, 1), sofa: I('room', 2, .9, .82), armchair: I('room', .85, .85, .85), table: I('room', 1.2, .8, .75), chair: I('room', .45, .45, .9), wardrobe: I('room', 1.6, .6, 2.2), dresser: I('room', 1.2, .45, .85), night: I('room', .45, .4, .5), bookcase: I('room', .9, .32, 2),
   counter: I('wet', 1.8, .6, .9), wcab: I('wet', 1.2, .35, .7, 'w', 1.45), stove: I('wet', .6, .6, .92), fridge: I('wet', .6, .65, 1.9), washer: I('wet', .6, .6, .85), sink: I('wet', .55, .45, 1.08), toilet: I('wet', .4, .65, .8), bath: I('wet', 1.7, .75, .74), shower: I('wet', .9, .9, 2.1),
-  tv: I('decor', 1.25, .06, .72, 'w', 1), picture: I('decor', .8, .03, .6, 'w', 1.3), mirror: I('decor', .6, .03, 1.1, 'w', .9), wshelf: I('decor', .9, .22, .27, 'w', 1.5), curtain: I('decor', 2, .12, 2.5, 'w', .03), lamp: I('decor', .4, .4, 1.6), pendant: I('decor', .45, .45, .8, 'c'), plant: I('decor', .5, .5, 1.25), rug: I('decor', 2, 3, .015, 'r'), rtable: I('decor', .6, .6, .5), piano: I('decor', 1.5, 1.9, 1), fireplace: I('decor', 1.5, .4, 1.2),
-  radiator: I('tech', 1, .1, .5, 'w', .12), ac: I('tech', .85, .21, .29, 'w', 2.2), camera: I('tech', .1, .24, .13, 'w', 2.35), dome: I('tech', .16, .16, .12, 'c'), sensor: I('tech', .07, .05, .12, 'w', 2.3), intercom: I('tech', .24, .03, .17, 'w', 1.4), column: I('tech', .4, .4, 9), stairs: I('tech', 1, 2.6, 9), cstairs: I('tech', 4.7, 5.6, 9)
+  tv: I('decor', 1.25, .06, .72, 'w', 1), picture: I('decor', .8, .03, .6, 'w', 1.3), mirror: I('decor', .6, .03, 1.1, 'w', .9), wshelf: I('decor', .9, .22, .27, 'w', 1.5), curtain: I('decor', 2, .12, 2.5, 'w', .03), lamp: I('decor', .4, .4, 1.6), pendant: I('decor', .45, .45, .8, 'c'), plant: I('decor', .5, .5, 1.25), rug: I('decor', 2, 3, .015, 'r'), rtable: I('decor', .6, .6, .5), piano: I('decor', 1.5, 1.9, 1), fireplace: I('decor', 1.5, .4, 1.2), billiard: I('decor', 2.5, 1.4, .85), football: I('decor', 1.4, .75, .9), bowling: I('decor', 19, 1.9, .5),
+  radiator: I('tech', 1, .1, .5, 'w', .12), ac: I('tech', .85, .21, .29, 'w', 2.2), camera: I('tech', .1, .24, .13, 'w', 2.35), dome: I('tech', .16, .16, .12, 'c'), sensor: I('tech', .07, .05, .12, 'w', 2.3), intercom: I('tech', .24, .03, .17, 'w', 1.4), column: I('tech', .4, .4, 9), stairs: I('tech', 1, 2.6, 9), cstairs: I('tech', 4.7, 5.6, 9), lstairs: I('tech', 3.6, 3.6, 9)
 };
 export const OPS = { window: { type: 'window', w: 1.5 }, pano: { type: 'window', w: 2.4, sill: .05, top: 2.4 }, door: { type: 'door', w: .9 }, door2: { type: 'door', w: 1.5, double: true }, open: { type: 'open', w: 1 } };
 export const ITEMS = Object.keys(ITEM), GROUPS = ['ops', 'room', 'wet', 'decor', 'tech'];
@@ -17,8 +17,11 @@ export const itemZ = (o, H) => { const c = ITEM[o.type]; return c.m === 'c' ? H 
 export const SLAB = .25, CW = 1.5; // толщина перекрытия и ширина марша
 export function spiral(o, m) { const F = itemFrame(o, m), R = F.d / 2, wd = Math.min(o.wd || CW, R - .15), rm = R - wd / 2, A = Math.max(0, F.w - R), L = 2 * A + Math.PI * rm; return { F, R, wd, rm, A, L }; }
 // место на лестнице: доля пути 0..1 или -1 мимо
-export function spiralAt(S, x, y) { const [s, v0] = loc(S.F, x, y), v = S.flip ? S.F.d - v0 : v0, { R, wd, rm, A, L } = S; if (s > S.F.w || s < 0) return -1; if (s >= R) { const q = Math.abs(v - R); return q < R - wd || q > R ? -1 : (v < R ? S.F.w - s : A + Math.PI * rm + s - R) / L; } const r = Math.hypot(R - s, R - v); return r < R - wd || r > R ? -1 : (A + Math.atan2(R - s, R - v) * rm) / L; }
-export const stairsOf = f => (f.objs || []).filter(o => o.type === 'cstairs').map(o => ({ ...spiral(o, f.mpp), cov: o.cov || 0, n: o.n || 28, flip: o.flip }));
+export function lstair(o, m) { const F = itemFrame(o, m), wd = Math.min(o.wd || 1, F.w - .3, F.d - .3), a = F.w - wd, b = F.d - wd; return { kind: 'L', F, wd, a, b, k: a / (a + b) }; }
+export function spiralAt(S, x, y) {
+  if (S.kind === 'L') { const [s, v] = loc(S.F, x, y), { F, wd, a, b, k } = S; if (s < 0 || s > F.w || v < 0 || v > F.d) return -1; return v > b ? (s < a ? s / a * k : k) : s > a ? k + (1 - k) * (b - v) / b : -1; }
+  const [s, v0] = loc(S.F, x, y), v = S.flip ? S.F.d - v0 : v0, { R, wd, rm, A, L } = S; if (s > S.F.w || s < 0) return -1; if (s >= R) { const q = Math.abs(v - R); return q < R - wd || q > R ? -1 : (v < R ? S.F.w - s : A + Math.PI * rm + s - R) / L; } const r = Math.hypot(R - s, R - v); return r < R - wd || r > R ? -1 : (A + Math.atan2(R - s, R - v) * rm) / L; }
+export const stairsOf = f => (f.objs || []).filter(o => o.type === 'cstairs' || o.type === 'lstairs').map(o => o.type === 'lstairs' ? (S => ({ ...S, cov: o.cov ?? S.k + .002, n: o.n || 28 }))(lstair(o, f.mpp)) : ({ ...spiral(o, f.mpp), cov: o.cov || 0, n: o.n || 28, flip: o.flip }));
 // ---- зона обзора камеры, обрезанная стенами; точки в метрах этажа ----
 export const isCam = o => o.type === 'camera' || o.type === 'dome';
 export function fovPoly(f, o) {
@@ -43,7 +46,7 @@ function slab(F, r, a, b, v0, v1, y0, y1) {
 // ближайшее под курсором: предмет, проём, стена, пол
 export function pick(f, r, noObjs) {
   const m = f.mpp, H = f.height; let best = null, thru = null; const take = h => { if (!best || h.t < best.t) best = h; };
-  if (!noObjs) for (const o of f.objs || []) { const F = itemFrame(o, m), z = itemZ(o, H), e = ITEM[o.type].m === 'w' ? .03 : 0, h = slab(F, r, -e, F.w + e, 0, F.d + e, z - e, z + (o.type === 'cstairs' ? .6 : itemH(o, H)) + e); if (h) take({ ...h, k: 'obj', b: o }); }
+  if (!noObjs) for (const o of f.objs || []) { const F = itemFrame(o, m), z = itemZ(o, H), e = ITEM[o.type].m === 'w' ? .03 : 0, h = slab(F, r, -e, F.w + e, 0, F.d + e, z - e, z + (o.type === 'cstairs' || o.type === 'lstairs' ? .6 : itemH(o, H)) + e); if (h) take({ ...h, k: 'obj', b: o }); }
   for (const q of f.walls) {
     const F = wallFrame(q, m), h = slab(F, r, 0, F.l, -F.t / 2, F.t / 2, 0, wallH(q, H)); if (!h) continue; const o = q.ops.find(o => Math.abs(h.s - o.s * m) < o.len * m / 2);
     if (o?.type === 'open' && h.y < (o.top ?? 2.1)) { if (!thru || h.t < thru.t) thru = { ...h, k: 'op', w: q, o }; continue; }
