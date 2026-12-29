@@ -53,7 +53,7 @@ export const LANGS = { az: 'AZ', ru: 'RU' };
 let lang = 'az'; try { const l = localStorage.getItem('plan3d-lang'); if (l in D) lang = l; } catch { }
 export const getLang = () => lang;
 export const t = (k, ...a) => { const s = D[lang][k] ?? D.az[k] ?? k; return a.length ? s.replace(/\{(\d)\}/g, (_, i) => a[i]) : s; };
-export function setLang(l) { if (!(l in D)) return; lang = l; try { localStorage.setItem('plan3d-lang', l); } catch { } apply(); }
+export function setLang(l, keep = true) { if (!(l in D)) return; lang = l; if (keep) try { localStorage.setItem('plan3d-lang', l); } catch { } apply(); }
 export function apply() {
   document.documentElement.lang = lang; document.title = t('title');
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);

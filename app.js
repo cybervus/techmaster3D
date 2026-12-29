@@ -1,11 +1,12 @@
-import { toGray, skew, recognize, rooms, parseDXF } from './recognize.js?v=ff4eaee6';
-import { textLines, parse, scaleFrom } from './text.js?v=ff4eaee6';
-import { findObjects } from './objects.js?v=ff4eaee6';
-import { demoPlan, DEMO_ROOMS } from './demo.js?v=ff4eaee6';
+import { toGray, skew, recognize, rooms, parseDXF } from './recognize.js?v=53f4ff01';
+import { textLines, parse, scaleFrom } from './text.js?v=53f4ff01';
+import { findObjects } from './objects.js?v=53f4ff01';
+import { demoPlan, DEMO_ROOMS } from './demo.js?v=53f4ff01';
 import * as THREE from 'three';
-import { Viewer, buildFloor, buildWalls, buildObjs, canTint, FLOORS } from './scene.js?v=ff4eaee6';
-import { ITEM, ITEMS, OPS, GROUPS, itemFrame, itemH, itemZ, wallH, pick, aimOp, fitOp, aimItem, sizes, attached, shift, resize, halfAt, addWall, joint, stairsOf, isCam, fovPoly } from './items.js?v=ff4eaee6';
-import { t, setLang, getLang, apply } from './i18n.js?v=ff4eaee6';
+import { Viewer, buildFloor, buildWalls, buildObjs, canTint, FLOORS } from './scene.js?v=53f4ff01';
+import { ITEM, ITEMS, OPS, GROUPS, itemFrame, itemH, itemZ, wallH, pick, aimOp, fitOp, aimItem, sizes, attached, shift, resize, halfAt, addWall, joint, stairsOf, isCam, fovPoly } from './items.js?v=53f4ff01';
+import { t, setLang, getLang, apply } from './i18n.js?v=53f4ff01';
+import { embedded, startEmbed, exportModel } from './embed.js?v=53f4ff01';
 
 const $ = i => document.getElementById(i), num = (v, d = 2) => (+v).toFixed(d).replace('.', ',');
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
@@ -589,10 +590,11 @@ $('hDemo').onclick = async () => { await flush(); if (!P.demo) await busy(t('bui
 // ---- проекты в этом браузере ----
 const DB = new Promise(r => { try { const q = indexedDB.open('plan3d', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); } });
 const store = async (rw, fn) => { const d = await DB; if (!d) return null; return new Promise((r, j) => { try { const x = d.transaction('p', rw ? 'readwrite' : 'readonly'), q = fn(x.objectStore('p')); x.oncomplete = () => r(q.result); x.onerror = x.onabort = () => j(x.error); } catch (e) { j(e); } }); };
-let st = 0, warned = false; const put = async () => { if (P.demo || !P.floors.length) return; try { const o = pack(); await store(true, s => s.put(o, o.pid)); } catch (e) { console.warn(e); if (!warned) { warned = true; toast(t('eStore')); } } };
+let st = 0, warned = false; let embed = null; const put = async () => { if (P.demo || !P.floors.length) return; if (embed) return embed.save(); try { const o = pack(); await store(true, s => s.put(o, o.pid)); } catch (e) { console.warn(e); if (!warned) { warned = true; toast(t('eStore')); } } };
 function save() { clearTimeout(st); st = setTimeout(() => { st = 0; put(); }, 700); }
 async function flush() { if (st) { clearTimeout(st); st = 0; await put(); } }
 async function recent() {
+  if (embed) { $('recent').hidden = true; return; }
   let L = []; try { const keys = await store(false, s => s.getAllKeys()) || [], all = await store(false, s => s.getAll()) || []; L = all.map((o, i) => ({ key: keys[i], o })).filter(e => e.o?.floors?.length && !e.o.demo).sort((a, b) => (b.o.at || 0) - (a.o.at || 0)); } catch (e) { console.warn(e); }
   $('recent').hidden = !L.length; $('recent').querySelector('ul').replaceChildren(...L.map(({ key, o }) => {
     const go = el('button', { onclick: () => busy(t('opening'), async () => { await flush(); if (P.pid !== key || P.demo) await unpack({ ...o, pid: key }); setTool('select'); setMode('orbit'); }) }, el('b', { textContent: o.name || t('plan') }), el('span', { textContent: o.at ? new Date(o.at).toLocaleDateString('ru', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '' }));
@@ -604,11 +606,20 @@ const D_NAMES = ['Living Room', 'Kitchen', 'Bedroom', 'Bedroom', 'Hall', 'Bathro
 function demo() { P = { ...fresh(), demo: true, name: t('demoName') }; hist = []; fut = []; sel = null; const f = makeFloor(demoPlan('solid', t('demo'))); f.meta = DEMO_ROOMS.map((r, i) => ({ ...r, demo: i })); f.meta.forEach(m => delete m.auto); hidden(f, '_tx', []); f.objs = findObjects(f._r, (R => { R.names = {}; for (const r of R.list) { const m = f.meta.find(m => R.at(m.x * f.mpp, m.y * f.mpp) === r.id); if (m) R.names[r.id] = D_NAMES[m.demo]; } return R; })(rooms(f.walls, f.mpp)), [], f.mpp, f.w, f.h).map(o => ({ ...o, id: uid++ })); f.by = 'text'; hidden(f, '_r', null); P.floors.push(f); stale = true; }
 
 addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; const c = e.ctrlKey || e.metaKey; if (keys3(e, c)) return; if (mode === 'plan') { if (!c && keysDraw(e)) return; if (c && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (c && e.code === 'KeyY') { e.preventDefault(); redo(); } else if (e.code === 'Delete' || e.code === 'Backspace') { if (sel?.w || sel?.b) { e.preventDefault(); del(); } } else if (e.code === 'Escape') { sel = null; open = false; setTool('select'); } } else if (e.code === 'Escape' && (open || cat || sel)) closePanel(); });
-addEventListener('pagehide', () => { if (st) { clearTimeout(st); st = 0; put(); } });
+addEventListener('pagehide', () => { if (st) { clearTimeout(st); st = 0; put(); } embed?.now(); });
 new ResizeObserver(() => { if (mode === 'plan') draw(); else V?.size(); }).observe(stage);
 
 (async () => {
   langUI(); try { await document.fonts?.load('600 40px "Onest"', 'Mətbəx Кухня'); } catch { }
-  demo(); setTool('select'); setMode('home'); $('busy').hidden = true;
+  demo(); setTool('select'); setMode('home');
+  if (embedded()) {
+    embed = startEmbed({
+      P: () => P, pack, lang: l => { if (l !== getLang()) { setLang(l, false); langUI(); } },
+      open: async o => { await unpack(o); setTool('select'); setMode('orbit'); },
+      empty: name => { demo(); setMode('home'); },
+      exportModel: () => exportModel(P, { metaOf, roomName, floorName, newId, unnamed: r => `${t('room')} ${r.id}` })
+    });
+  }
+  $('busy').hidden = true;
 })();
 if (window.__test) window.__t = { P: () => P, V, setMode, recognize, demoPlan, grayOf, addFiles, F, skew, rotated, setTool, goFloor, view, sel: () => sel, hand: () => hand };

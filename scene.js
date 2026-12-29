@@ -1,7 +1,7 @@
 // 3D: построение этажа из стен и проёмов, свет, макет и прогулка от первого лица.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { ITEM, OPS, SLAB, itemFrame, itemH, itemZ, wallH, spiral, lstair, spiralAt, stairsOf, isCam, fovPoly } from './items.js?v=ff4eaee6';
+import { ITEM, OPS, SLAB, itemFrame, itemH, itemZ, wallH, spiral, lstair, spiralAt, stairsOf, isCam, fovPoly } from './items.js?v=53f4ff01';
 
 export const DOOR_H = 2.1;
 export const FLOORS = ['wood', 'wood2', 'tile', 'marble', 'stone', 'carpet'];
